@@ -1,6 +1,6 @@
-# 数据库设计文档（阶段三）
+# 数据库设计文档（阶段四）
 
-> 版本：v3.0 ｜ 更新日期：2026-08-14
+> 版本：v3.1 ｜ 更新日期：2026-08-14
 > 数据库：SQLite（开发期）→ MySQL（生产迁移，仅改 datasource provider 与连接串）
 > ORM：Prisma 6，迁移文件位于 `backend/prisma/migrations/`
 
@@ -15,7 +15,8 @@ User (用户)
  ├── 1:N ── Review (发出的评价)                    —— reviewerId  @relation("ReviewGiver")
  ├── 1:N ── Review (收到的评价)                    —— revieweeId  @relation("ReviewReceiver")
  ├── 1:N ── Withdrawal (提现单)                    —— electricianId
- └── 1:N ── Notification (站内通知)                —— userId
+ ├── 1:N ── Notification (站内通知)                —— userId
+ └── 1:N ── AuditLog (管理操作审计日志，阶段四)    —— adminId
 
 Demand ── 1:N ── Order     (需求被接单后生成工单)
 Demand ── 1:N ── Dispatch  (需求派单记录，阶段三新增)
@@ -67,12 +68,15 @@ Withdrawal ── 1:N ── Settlement (打款后结算单挂入提现单，审
 | lat / lng | Float | | 经纬度（浏览器定位/高德地理编码，匹配引擎核心输入） |
 | budget | Float? | | 预算（元），可空=面议 |
 | deadline | DateTime? | | 时效要求 |
-| status | String | 默认 OPEN | `OPEN` → `ACCEPTED` → `COMPLETED`；任意态可 `CANCELLED`；管理员下架 → `OFFLINE`（终态） |
+| status | String | 默认 OPEN | `OPEN` → `ACCEPTED` → `COMPLETED`；任意态可 `CANCELLED`；管理员下架 → `OFFLINE`（可恢复：`OFFLINE → OPEN`，阶段四，见下） |
 | poolStatus | String | 默认 IN_POOL | 阶段三新增：`DISPATCHING` 派单中 / `IN_POOL` 抢单池 |
 | openPoolAt | DateTime? | | 阶段三新增：转入抢单池时间 |
 
 `poolStatus` 默认 `IN_POOL` 保护存量数据（迁移时既有 OPEN 需求自动视为抢单池）；
 应用层发布需求时显式写 `DISPATCHING`（派单成功）或 `IN_POOL`（无候选）。
+
+**恢复上架（阶段四）**：`OFFLINE → OPEN` 时同时置 `poolStatus=IN_POOL` + `openPoolAt=now`——
+直接进抢单池而非重新派单，规避懒过期误转池、Dispatch `(demandId, electricianId)` 唯一约束冲突与重复派单三个问题。
 
 ### 2.4 dispatches — 派单记录（阶段三新增）
 
@@ -187,6 +191,21 @@ ACCEPTED → ON_SITE → REPAIRING → AWAITING_ACCEPTANCE → COMPLETED
 
 通知与业务变更同事务写入（`NotificationsService.create(dto, tx)`）。
 
+### 2.10 audit_logs — 管理操作审计日志（阶段四新增）
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| id | Int PK | |
+| adminId | Int FK | 操作管理员（→ users.id） |
+| action | String | `PROFILE_APPROVE` / `PROFILE_REJECT` / `DEMAND_OFFLINE` / `DEMAND_FORCE_POOL` / `DEMAND_RESTORE` / `WITHDRAWAL_APPROVE` / `WITHDRAWAL_REJECT` / `REVIEW_DELETE` / `UPLOADS_CLEANUP` |
+| targetType | String | `ELECTRICIAN_PROFILE` / `DEMAND` / `WITHDRAWAL` / `REVIEW` / `UPLOADS` |
+| targetId | Int? | 操作对象 id（如需求 id） |
+| detail | String? | 操作明细（JSON，如提现金额/驳回原因） |
+| createdAt | DateTime | |
+
+索引：`@@index([adminId, createdAt])` + `@@index([action, createdAt])`。
+与业务变更同事务写入（复用通知的 dto+tx 模式），仅记录成功操作；失败校验（如 400/404）不落库。
+
 ## 3. 设计说明
 
 1. **枚举用 String 存储**：SQLite 无原生枚举，用字符串 + 后端 class-validator `@IsIn` 校验，迁移 MySQL 后可换原生 ENUM。
@@ -197,3 +216,18 @@ ACCEPTED → ON_SITE → REPAIRING → AWAITING_ACCEPTANCE → COMPLETED
 6. **匹配 v2 评分数据**：响应速度/接单量不落库——评分时批量拉取原始工单行在内存计算（Prisma groupBy 无法聚合日期差），保持派单/大厅/看板口径一致。
 7. **派单转池**：懒过期为主 + cron 清扫为辅，全部复用 `DispatchesService.expireForDemand`（幂等）；SQLite 并发写偶发 BUSY 时吞错重试由懒过期兜底。
 8. **seed 数据**：`npm run seed` 创建管理员 `13800000000 / Admin@123456`。
+
+## 4. 索引清单（阶段四新增 6 条性能索引 + 2 条审计索引）
+
+| 索引 | 支撑的热查询 |
+|---|---|
+| `dispatches(demandId, status)` | 派单定时清扫 / 详情懒过期（按需求扫 PENDING 派单） |
+| `dispatches(electricianId, status)` | 我的待响应派单（GET /dispatches/mine） |
+| `orders(electricianId, status)` | 我的工单 / 匹配评分（响应速度、负载因子的历史工单聚合） |
+| `orders(demandId)` | 需求详情挂载工单查询 |
+| `notifications(userId, readAt)` | 通知列表 + 未读计数 |
+| `electrician_profiles(status, certType)` | 匹配候选过滤（APPROVED + 证书覆盖） |
+| `audit_logs(adminId, createdAt)` | 审计日志按操作人分页 |
+| `audit_logs(action, createdAt)` | 审计日志按动作类型筛选 |
+
+另有既有唯一索引：`users.phone`、`dispatches(demandId, electricianId)`、`orders` 无（`settlements.orderId` 唯一）、`reviews(orderId, reviewerId)`、`electrician_profiles.userId`。

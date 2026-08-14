@@ -2,7 +2,8 @@
 
 需求方发布维护需求 → 平台智能匹配附近持证电工 → 电工接单 → 上门维修 → 验收结算。
 
-> 当前进度：**阶段三完成**（智能匹配升级；里程碑：派单+抢单混合策略、30 分钟响应达成率/匹配率等核心指标上线）
+> 当前进度：**阶段四完成**（上线与运营；里程碑：限流/健康检查/审计日志/手机号脱敏上线，管理端分页/需求恢复上架/孤儿文件清理落地，smoke 153 项全绿 + 并发压测基准）
+> 阶段三：智能匹配升级（派单+抢单混合策略、30 分钟响应达成率/匹配率等核心指标）
 > 阶段二：支付结算 + 评价信用 + 站内通知（一笔付费交易 + 一次电工提现已跑通）
 > 架构与开发计划见《变压器充电桩维护平台_系统架构与开发计划.docx》
 
@@ -16,6 +17,7 @@
 | 派单 | 发布即派单 Top-N → 超时进抢单池 → 管理员催单（懒过期 + 定时清扫 + force-pool 三重转池） |
 | 看板 | 三方数据看板：需求方（工单/费用）、电工（收入/评分）、平台（GMV/匹配率/30 分钟响应达成率） |
 | 支付 | PaymentProvider 接口 + Mock 模拟（无商户号，接微信/支付宝仅需换实现） |
+| 运营 | 内存限流（全局 + 认证接口分桶）/ 健康检查 / 管理操作审计日志 / 手机号隐私脱敏（阶段四） |
 
 ## 目录结构
 
@@ -26,13 +28,16 @@ platform/
 │   └── src/modules/  # auth / users / demands / matching / orders / admin
 │                     # + settlements / withdrawals / reviews / notifications（阶段二）
 │                     # + matching v2 多因子 / dispatches 派单 / stats 看板（阶段三）
+│                     # + audit 审计 / health 健康检查 / throttler 限流（阶段四）
 ├── frontend/         # Vue3 H5（端口 5173，代理 /api → 3000）
 │   └── src/views/    # 登录 / 大厅 / 发布 / 详情 / 工单 / 个人中心
 │                     # + 消息 / 钱包 / 管理端(提现/评价)（阶段二）
 │                     # + 大厅派单区/抢单徽标 / 数据中心 Dashboard（阶段三）
+├── scripts/
+│   └── load-test.mjs   # 并发压测基准（阶段四：大厅/匹配/发布/看板，输出 RPS+p50/p95/p99）
 └── docs/
-    ├── database-design.md   # 数据库设计（ER + 9 表 + 派单状态机 + 信用分/余额公式）
-    └── api-design.md        # API 接口文档（v3.0）
+    ├── database-design.md   # 数据库设计（ER + 10 表 + 派单状态机 + 索引清单 + 信用分/余额公式）
+    └── api-design.md        # API 接口文档（v3.1）
 ```
 
 ## 快速启动
@@ -63,11 +68,11 @@ npm run dev          # http://localhost:5173
 7. 电工到**钱包**申请提现 → 管理员在 `/admin` 提现监管中审批打款/驳回
 8. **数据中心**（个人中心 → 数据中心）：需求方看工单/累计支付，电工看收入/信用/完成率
 9. 全程**消息通知**（个人中心 → 消息通知）：接单提醒/状态流转/结算到账/提现结果/派单/转池
-10. **管理员**（13800000000 / Admin@123456）登录自动进入管理后台 `/admin`：资质审核、需求监管（催单转池）、订单监管、提现监管、评价监管（差评申诉删除）、数据看板（GMV/匹配率/30 分钟响应达成率等平台指标）
+10. **管理员**（13800000000 / Admin@123456）登录自动进入管理后台 `/admin`：资质审核、需求监管（催单转池/下架/恢复上架）、订单监管、提现监管、评价监管（差评申诉删除）、操作审计日志、数据看板（GMV/匹配率/30 分钟响应达成率等平台指标）
 
 > 地址解析（高德地理编码）为可选项：在 `backend/.env` 配置 `AMAP_KEY`（高德开放平台「Web服务」类型 Key）后可用；未配置时自动降级为浏览器定位。
 
-## 环境变量（backend/.env，阶段三新增部分）
+## 环境变量（backend/.env，阶段三/四新增部分）
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
@@ -78,6 +83,10 @@ npm run dev          # http://localhost:5173
 | `MATCH_W_CREDIT` | 0.25 | 匹配权重：信用 |
 | `MATCH_W_RESPONSE` | 0.2 | 匹配权重：响应速度 |
 | `MATCH_W_LOAD` | 0.2 | 匹配权重：负载均衡（权重自动归一化） |
+| `THROTTLE_TTL_SECONDS` | 60 | 全局限流窗口（秒） |
+| `THROTTLE_LIMIT` | 100 | 全局限流：每窗口每 IP 请求数（内存版，重启清零） |
+| `AUTH_THROTTLE_TTL_MS` | 60000 | 认证接口限流窗口（毫秒，login/register 各自独立分桶） |
+| `AUTH_THROTTLE_LIMIT` | 10 | 认证接口限流：每窗口每 IP 次数，超限 429 |
 
 ## 常用命令
 
@@ -87,11 +96,18 @@ npm run dev          # http://localhost:5173
 | `npm run build` | backend / frontend | 编译验证 |
 | `npm run migrate` | backend | prisma migrate dev |
 | `npm run seed` | backend | 植入管理员账号 |
-| `.\smoke-test.ps1` | 根目录 | 全链路自动化验证（102 项检查） |
+| `.\smoke-test.ps1` | 根目录 | 全链路自动化验证（153 项检查） |
+| `node scripts/load-test.mjs` | 根目录 | 并发压测基准（`--url --concurrency --duration`） |
 
 > ⚠️ **smoke 会重置数据库**（删除 dev.db 后重建 + seed），并以测试派单参数启动后端
-> （`DISPATCH_TOP_N=1` / `DISPATCH_TIMEOUT_MINUTES=1` / `DISPATCH_SCAN_SECONDS=15`，保证派单/转池断言确定性）。
+> （`DISPATCH_TOP_N=1` / `DISPATCH_TIMEOUT_MINUTES=1` / `DISPATCH_SCAN_SECONDS=15`，保证派单/转池断言确定性；
+> 另有 `THROTTLE_LIMIT=1000` / `AUTH_THROTTLE_LIMIT=10` 等测试限流参数保证 429 断言确定性）。
 > 跑完后如需恢复默认参数，重启后端（`cd backend; npm run dev`）即可。
+>
+> **压测基准**：一次性环境专用（会注册测试账号并产生压测数据）。后端以 `THROTTLE_LIMIT=10000` 启动避免误触限流：
+> `cd backend; $env:THROTTLE_LIMIT='10000'; npm run dev`，另开终端
+> `node scripts/load-test.mjs --concurrency 10 --duration 20`。
+> 报告按端点输出 requests/ok/fail/RPS/p50/p95/p99；SQLite 单文件库并发写会现 `SQLITE_BUSY`（预期内，读路径为准）。
 
 ## 生产迁移备忘
 
@@ -103,4 +119,5 @@ npm run dev          # http://localhost:5173
 - **提现打款**：当前仅记账（线下打款），生产接微信/支付宝商家转账
 - **通知渠道**：当前仅站内信，生产接短信/微信服务号推送
 - **提现互斥**：当前进程内锁（单实例够用），多实例部署换分布式锁
-- 已砍待办：需求恢复上架、孤儿文件清理、管理端分页（记入阶段四）
+- **限流**：当前内存版 Throttler（单实例够用），多实例部署换 Redis 存储
+- **审计日志**：随业务同事务写入 audit_logs 表，管理端「操作日志」页可查，长期留存建议归档策略

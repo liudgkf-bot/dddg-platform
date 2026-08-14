@@ -1,6 +1,6 @@
-# API 接口设计文档（阶段三）
+# API 接口设计文档（阶段四）
 
-> 版本：v3.0 ｜ 更新日期：2026-08-14
+> 版本：v3.1 ｜ 更新日期：2026-08-14
 > 全局前缀：`/api/v1` ｜ 认证方式：JWT Bearer（`Authorization: Bearer <token>`，有效期 7 天）
 > 除标注 `[公开]` 外均需登录；`[角色]` 标注的接口由 RolesGuard 限制角色，越权返回 403
 
@@ -8,7 +8,8 @@
 
 - 请求体 JSON，`Content-Type: application/json`；ValidationPipe 开启 whitelist + transform
 - 成功响应直接返回数据对象（不带统一包裹层）；错误返回 `{ statusCode, message, error }`
-- 分页暂未引入（W1 大厅列表全量返回，量级上来后加 cursor 分页）
+- 管理端列表接口（2.7）统一分页响应 `{ list, total, page, pageSize }`（`?page=` 默认 1，`?pageSize=` 默认 20、上限 100，越界 400）；用户侧列表暂为全量（大厅等量级上来后加 cursor 分页）
+- 全局限流（阶段四）：默认 100 次/分钟/IP（内存版 Throttler，重启清零），超限返回 429；login 与 register 各自独立收紧（默认 10 次/分钟）
 
 ## 2. 接口清单
 
@@ -27,6 +28,8 @@
 响应：`{ accessToken, user: { id, phone, name, role } }`
 
 **POST /auth/login** → 同注册响应；密码错误 401。
+
+**限流（阶段四）**：全局默认 100 次/分钟/IP（env `THROTTLE_TTL_SECONDS`/`THROTTLE_LIMIT`，内存版 Throttler，重启清零）；login 与 register 各自独立分桶收紧（env `AUTH_THROTTLE_LIMIT`/`AUTH_THROTTLE_TTL_MS`，默认 10 次/分钟），超限返回 429。
 
 ### 2.2 用户 users
 
@@ -181,7 +184,17 @@ score = w1×距离分 + w2×信用分 + w3×响应速度分 + w4×负载均衡�
 | POST | /admin/withdrawals/:id/reject | [ADMIN] | 提现驳回（体：`{ "note": "原因" }` 选填，余额自动释放） |
 | GET | /admin/reviews | [ADMIN] | 评价监管（全量，恶意差评申诉入口） |
 | DELETE | /admin/reviews/:id | [ADMIN] | 删除评价并重算被评价方信用分 |
+| POST | /admin/demands/:id/restore | [ADMIN] | 恢复上架（阶段四：仅 OFFLINE → OPEN，直接进抢单池） |
+| GET | /admin/audit-logs | [ADMIN] | 管理操作审计日志（阶段四：`?page&pageSize&action&adminId`） |
+| POST | /admin/uploads/cleanup | [ADMIN] | 孤儿上传文件清理（阶段四，见 2.8） |
 | GET | /admin/stats | [ADMIN] | 数据看板（原字段 + 平台核心指标） |
+
+**管理端列表分页（阶段四）**：`pending / demands / orders / withdrawals / reviews / audit-logs` 六个 GET 列表统一响应
+`{ "list": [...], "total": 9, "page": 1, "pageSize": 20 }`，支持 `?page=&pageSize=`（上限 100）；demands/withdrawals 额外支持 `?status=` 筛选，audit-logs 额外支持 `?action=&adminId=`。
+
+**管理操作审计（阶段四）**：以下操作成功后同事务写入审计日志（仅成功操作落库）：
+资质通过/驳回（PROFILE_APPROVE/REJECT）、需求下架/催单转池/恢复上架（DEMAND_OFFLINE/FORCE_POOL/RESTORE）、提现打款/驳回（WITHDRAWAL_APPROVE/REJECT）、删除评价（REVIEW_DELETE）、孤儿文件清理（UPLOADS_CLEANUP）。
+日志含 `adminId / action / targetType / targetId / detail / createdAt`，列表返回操作人姓名。
 
 **GET /admin/stats** 响应（阶段三扩展，原字段全保留）：
 ```json
@@ -217,6 +230,11 @@ score = w1×距离分 + w2×信用分 + w3×响应速度分 + w4×负载均衡�
 
 约束：仅 `image/*`、≤5MB；响应 `{ "url": "/uploads/<uuid>.png" }`（扩展名按 mimetype 映射，规避中文文件名乱码）。
 文件落盘 `backend/uploads/`（git 忽略），经 `/uploads/` 静态路径直接访问（演示环境无鉴权，生产需收敛为私有桶 + 签名 URL）。
+
+**孤儿文件清理（阶段四）**：`POST /admin/uploads/cleanup` 手动清理未被任何需求照片/证书照片引用的文件；
+引用集 = `demands.photos` 逗号拆分 + `profiles.certPhoto` 文件名。响应
+`{ "scanned": 3, "referenced": 1, "orphans": 2, "deleted": 1, "freedBytes": 2048, "skippedFresh": 1 }`——
+距上次修改不足 24 小时的文件计入 `skippedFresh` 跳过（宽限并发上传竞态）。
 
 ### 2.9 LBS 地理编码 lbs
 
@@ -267,6 +285,27 @@ score = w1×距离分 + w2×信用分 + w3×响应速度分 + w4×负载均衡�
 
 通知由业务事件同事务写入：接单（ORDER_ACCEPTED）、状态流转（ORDER_STATUS）、完成（ORDER_COMPLETED）、结算到账（SETTLEMENT_PAID）、提现（WITHDRAWAL_*）、评价（REVIEW_RECEIVED）、资质审核（PROFILE_*）、派单（DEMAND_DISPATCHED，阶段三）、转池（DEMAND_IN_POOL，阶段三）。
 
+### 2.14 健康检查 health（阶段四新增）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | /health | [公开] | 存活/就绪探测（免鉴权，DB 连通性探活） |
+
+响应：`{ "status": "ok", "uptime": 1234.56, "version": "v3.1.0", "timestamp": "2026-08-14T08:00:00.000Z" }`；
+数据库探活失败返回 503。供部署探针 / 负载均衡健康检查使用。
+
+### 2.15 手机号隐私脱敏（阶段四）
+
+| 场景 | 规则 |
+|---|---|
+| 需求大厅 / 需求详情匹配候选 | 所有手机号掩码：`138****5678` |
+| 需求详情（发布人、工单电工） | **发布者本人**或**该需求未取消工单的电工**可看完整号，其余用户掩码 |
+| orders/mine（电工侧） | `demand.customer.phone` 完整号（修复电工接单后拿不到联系方式的缺陷） |
+| orders/mine（需求方侧） | `electrician.phone` 完整号 |
+| 管理后台 | 完整号（监管需要，不走脱敏） |
+
+脱敏在后端统一完成，前端不再二次处理（前端 maskPhone 幂等兜底）。
+
 ## 3. 错误码约定
 
 | HTTP | 场景 |
@@ -276,9 +315,11 @@ score = w1×距离分 + w2×信用分 + w3×响应速度分 + w4×负载均衡�
 | 403 | 角色权限不足（如需求方接单、非本人撤销需求、处理他人派单） |
 | 404 | 资源不存在 |
 | 409 | 手机号已注册 |
-| 503 | 外部服务不可用（如地理编码未配置 AMAP_KEY） |
+| 429 | 触发限流（超全局 100 次/分钟/IP 或认证接口配额，稍后重试） |
+| 503 | 外部服务不可用（如地理编码未配置 AMAP_KEY / 健康检查数据库探活失败） |
 
 ## 4. 联调说明
 
 - 前端经 Vite 代理访问：`http://localhost:5173/api/v1/*` → `http://localhost:3000/api/v1/*`，开发环境无跨域问题
-- 全链路自动化验证脚本：`smoke-test.ps1`（102 项检查点：注册→资质审批→发布→匹配 v2→派单→接单→状态机→结算 + 上传/编辑/管理后台/地理编码 + 支付/提现/评价信用分/通知 + 派单抢单/超时转池/三方看板，可重复运行；**运行会重置数据库**并以测试派单参数启动后端，见 README）
+- 全链路自动化验证脚本：`smoke-test.ps1`（153 项检查点：注册→资质审批→发布→匹配 v2→派单→接单→状态机→结算 + 上传/编辑/管理后台/地理编码 + 支付/提现/评价信用分/通知 + 派单抢单/超时转池/三方看板 + 限流 429/健康检查/手机号脱敏/审计日志/管理端分页/需求恢复上架/孤儿文件清理，可重复运行；**运行会重置数据库**并以测试派单参数启动后端，见 README）
+- 并发压测基准：`node scripts/load-test.mjs --concurrency 10 --duration 20`（大厅/匹配/发布写路径/管理看板轮转压测，输出 RPS/p50/p95/p99；需一次性环境，后端以 `THROTTLE_LIMIT=10000` 启动）
