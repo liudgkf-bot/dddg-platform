@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="电工帮平台功能说明书（阶段一~四），变压器/充电桩维护撮合平台">
+<title>电工帮平台功能说明书（阶段一~四）</title>
+<style>
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+  color: #323233; line-height: 1.7; font-size: 15px; background: #fff;
+}
+
+/* ===== 左侧固定目录导航 ===== */
+.sidebar {
+  position: fixed; top: 0; left: 0; bottom: 0; width: 280px;
+  background: #f7f8fa; border-right: 1px solid #ebedf0;
+  overflow-y: auto; z-index: 30;
+}
+.sidebar-head {
+  padding: 16px 16px 12px; font-size: 16px; font-weight: 700; color: #1989fa;
+  border-bottom: 1px solid #ebedf0;
+}
+.sidebar-head small { display: block; font-weight: 400; color: #969799; font-size: 12px; margin-top: 2px; }
+.toc { padding: 6px 0 40px; }
+.toc-list { list-style: none; margin: 0; padding: 0; }
+.toc-list ul { list-style: none; margin: 0; padding: 0 0 0 14px; }
+.toc-list a {
+  display: block; padding: 5px 16px; color: #646566; text-decoration: none;
+  font-size: 13px; line-height: 1.5; border-left: 2px solid transparent;
+}
+.toc-list li.lv1 > a { font-weight: 600; color: #323233; font-size: 13.5px; margin-top: 6px; }
+.toc-list a:hover { color: #1989fa; }
+.toc-list a.active { color: #1989fa; border-left-color: #1989fa; background: #eef6ff; }
+
+/* ===== 移动端顶栏（桌面隐藏） ===== */
+.topbar { display: none; }
+
+/* ===== 右侧正文 ===== */
+.content { margin-left: 280px; padding: 32px 40px 64px; max-width: 960px; }
+.doc-title { font-size: 26px; margin: 0 0 4px; }
+.doc-meta {
+  color: #969799; font-size: 13px; margin: 0 0 28px;
+  padding-bottom: 16px; border-bottom: 1px solid #ebedf0;
+}
+h2.chapter {
+  font-size: 21px; margin: 44px 0 14px; padding: 8px 0 8px 12px;
+  border-left: 4px solid #1989fa; border-bottom: 1px solid #ebedf0;
+  scroll-margin-top: 12px;
+}
+h3 { font-size: 17px; margin: 26px 0 10px; color: #1989fa; scroll-margin-top: 12px; }
+h4 { font-size: 15px; margin: 18px 0 8px; }
+p { margin: 10px 0; }
+ul, ol { padding-left: 24px; margin: 10px 0; }
+li { margin: 4px 0; }
+hr { border: none; border-top: 1px solid #ebedf0; margin: 24px 0; }
+blockquote {
+  margin: 12px 0; padding: 8px 16px; background: #f7f8fa;
+  border-left: 3px solid #dcdee0; color: #646566; border-radius: 0 6px 6px 0;
+}
+blockquote p { margin: 4px 0; }
+code {
+  font-family: Consolas, Menlo, Monaco, "Courier New", monospace;
+  background: #f2f3f5; color: #e0481e; padding: 2px 5px; border-radius: 4px; font-size: 13px;
+}
+pre {
+  background: #f7f8fa; border: 1px solid #ebedf0; border-radius: 8px;
+  padding: 14px 16px; overflow-x: auto;
+}
+pre code { background: none; color: #323233; padding: 0; font-size: 12.5px; line-height: 1.6; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { border: 1px solid #ebedf0; padding: 7px 10px; text-align: left; vertical-align: top; }
+thead th { background: #f7f8fa; font-weight: 600; white-space: nowrap; }
+tbody tr:nth-child(even) { background: #fafbfc; }
+a { color: #1989fa; }
+
+/* ===== 移动端 <768px：目录折叠为顶部下拉菜单 ===== */
+@media (max-width: 767px) {
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    position: fixed; top: 0; left: 0; right: 0; height: 46px; z-index: 40;
+    background: #1989fa; color: #fff; padding: 0 12px;
+    box-shadow: 0 2px 8px rgba(25, 137, 250, .25);
+  }
+  .topbar-title { font-size: 15px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #toc-toggle {
+    flex: none; background: rgba(255,255,255,.15); color: #fff;
+    border: 1px solid rgba(255,255,255,.4); border-radius: 4px;
+    padding: 4px 10px; font-size: 13px; cursor: pointer;
+  }
+  .sidebar {
+    top: 46px; left: 0; right: 0; bottom: auto; width: auto;
+    max-height: calc(100vh - 46px);
+    display: none; border-right: none; border-bottom: 1px solid #ebedf0;
+    box-shadow: 0 8px 16px rgba(0, 0, 0, .08);
+  }
+  body.toc-open .sidebar { display: block; }
+  .sidebar-head { display: none; }
+  .content { margin-left: 0; padding: 62px 16px 48px; }
+  h2.chapter { scroll-margin-top: 56px; }
+  h3 { scroll-margin-top: 56px; }
+}
+
+/* ===== 打印：隐藏目录与顶栏，只打印正文 ===== */
+@media print {
+  .topbar, .sidebar { display: none !important; }
+  body { font-size: 12px; }
+  .content { margin-left: 0; padding: 0; max-width: none; }
+  h2.chapter { page-break-before: always; }
+  pre, blockquote, tr { page-break-inside: avoid; }
+  .table-wrap { overflow: visible; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-title">电工帮平台功能说明书</div>
+  <button id="toc-toggle" type="button" aria-label="打开目录">☰ 目录</button>
+</header>
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-head">功能说明书<small>阶段一 ~ 阶段四 · 13 份</small></div>
+  <nav class="toc" id="toc"><ul class="toc-list"><li class="lv1"><a href="#ch-00">00 功能说明书归档</a><ul><li class="lv2"><a href="#ch-00-1">1. 文档清单</a></li><li class="lv2"><a href="#ch-00-2">2. 功能总览（功能树）</a></li><li class="lv2"><a href="#ch-00-3">3. 开发阶段对照表</a></li><li class="lv2"><a href="#ch-00-4">4. 维护规范</a></li></ul></li><li class="lv1"><a href="#ch-01">01 用户中心与认证 功能说明书</a><ul><li class="lv2"><a href="#ch-01-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-01-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-01-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-01-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-01-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-01-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-01-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-01-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-01-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-02">02 电工资质认证 功能说明书</a><ul><li class="lv2"><a href="#ch-02-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-02-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-02-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-02-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-02-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-02-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-02-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-02-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-02-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-03">03 需求发布管理 功能说明书</a><ul><li class="lv2"><a href="#ch-03-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-03-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-03-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-03-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-03-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-03-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-03-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-03-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-03-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-04">04 智能匹配与派单 功能说明书</a><ul><li class="lv2"><a href="#ch-04-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-04-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-04-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-04-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-04-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-04-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-04-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-04-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-04-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-05">05 订单管理 功能说明书</a><ul><li class="lv2"><a href="#ch-05-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-05-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-05-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-05-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-05-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-05-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-05-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-05-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-05-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-06">06 支付结算 功能说明书</a><ul><li class="lv2"><a href="#ch-06-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-06-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-06-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-06-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-06-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-06-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-06-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-06-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-06-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-07">07 电工提现 功能说明书</a><ul><li class="lv2"><a href="#ch-07-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-07-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-07-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-07-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-07-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-07-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-07-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-07-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-07-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-08">08 评价信用 功能说明书</a><ul><li class="lv2"><a href="#ch-08-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-08-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-08-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-08-4">4. 核心流程</a></li><li class="lv2"><a href="#ch-08-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-08-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-08-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-08-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-08-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-09">09 消息通知 功能说明书</a><ul><li class="lv2"><a href="#ch-09-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-09-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-09-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-09-4">4. 事件类型清单</a></li><li class="lv2"><a href="#ch-09-5">5. 业务规则</a></li><li class="lv2"><a href="#ch-09-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-09-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-09-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-09-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-10">10 数据看板 功能说明书</a><ul><li class="lv2"><a href="#ch-10-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-10-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-10-3">3. 功能清单与指标口径</a></li><li class="lv2"><a href="#ch-10-4">4. 业务规则</a></li><li class="lv2"><a href="#ch-10-5">5. 接口清单</a></li><li class="lv2"><a href="#ch-10-6">6. 数据模型</a></li><li class="lv2"><a href="#ch-10-7">7. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-10-8">8. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-11">11 管理后台 功能说明书</a><ul><li class="lv2"><a href="#ch-11-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-11-2">2. 角色与权限</a></li><li class="lv2"><a href="#ch-11-3">3. 功能清单</a></li><li class="lv2"><a href="#ch-11-4">4. 操作审计（阶段四）</a></li><li class="lv2"><a href="#ch-11-5">5. 管理端列表分页（阶段四）</a></li><li class="lv2"><a href="#ch-11-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-11-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-11-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-11-9">9. 已知限制与生产建议</a></li></ul></li><li class="lv1"><a href="#ch-12">12 上线加固与运营 功能说明书</a><ul><li class="lv2"><a href="#ch-12-1">1. 功能定位</a></li><li class="lv2"><a href="#ch-12-2">2. 功能清单</a></li><li class="lv2"><a href="#ch-12-3">3. 限流语义（throttler v6 内存版，已验证）</a></li><li class="lv2"><a href="#ch-12-4">4. 手机号脱敏规则（后端统一完成）</a></li><li class="lv2"><a href="#ch-12-5">5. 压测基准（scripts/load-test.mjs）</a></li><li class="lv2"><a href="#ch-12-6">6. 接口清单</a></li><li class="lv2"><a href="#ch-12-7">7. 数据模型</a></li><li class="lv2"><a href="#ch-12-8">8. 验收要点（smoke）</a></li><li class="lv2"><a href="#ch-12-9">9. 已知限制与生产建议</a></li></ul></li></ul></nav>
+</aside>
+<main class="content">
+  <h1 class="doc-title">电工帮平台功能说明书</h1>
+  <p class="doc-meta">归档范围：阶段一 ~ 阶段四全部已开发功能（截至 2026-08-14）｜ 来源：docs/功能说明书/*.md（13 份）｜ 验收依据：smoke-test.ps1 153 项全绿</p>
+<h2 class="chapter" id="ch-00">00 功能说明书归档</h2>
+<blockquote><p>归档范围：阶段一 ~ 阶段四全部已开发功能（截至 2026-08-14）</p><p>归档依据：代码实现 + <code>smoke-test.ps1</code>（153 项全绿）+ 《变压器充电桩维护平台_系统架构与开发计划.docx》</p><p>关联文档：<a href="../api-design.md">api-design.md</a>（接口细节 v3.1）｜ <a href="../database-design.md">database-design.md</a>（数据模型 v3.1）｜ <a href="../../README.md">README.md</a>（启动与环境）</p></blockquote>
+<h3 id="ch-00-1">1. 文档清单</h3>
+<div class="table-wrap"><table><thead><tr><th>编号</th><th>文档</th><th>功能域</th><th>开发阶段</th><th>后端模块</th><th>前端页面</th><th>smoke 验收段</th></tr></thead><tbody><tr><td>01</td><td><a href="#ch-01">用户中心与认证</a></td><td>注册/登录/JWT/角色/限流</td><td>一 + 四</td><td>auth, users</td><td>LoginView, ProfileView</td><td>段 1、17B</td></tr><tr><td>02</td><td><a href="#ch-02">电工资质认证</a></td><td>资质档案/审核流程</td><td>一</td><td>users, admin</td><td>ProfileView, AdminAudit</td><td>段 2、15</td></tr><tr><td>03</td><td><a href="#ch-03">需求发布管理</a></td><td>发布/编辑/撤单/照片/LBS/下架/恢复上架</td><td>一 + 四</td><td>demands, lbs, uploads</td><td>PublishView, HallView, DemandDetailView</td><td>段 3、7、8、10、17F/G</td></tr><tr><td>04</td><td><a href="#ch-04">智能匹配与派单</a></td><td>匹配 v1/v2、派单+抢单混合</td><td>一 + 三</td><td>matching, dispatches</td><td>HallView, DemandDetailView</td><td>段 4、15、16</td></tr><tr><td>05</td><td><a href="#ch-05">订单管理</a></td><td>接单/状态机/工单查询</td><td>一</td><td>orders</td><td>OrdersView, DemandDetailView</td><td>段 5、6</td></tr><tr><td>06</td><td><a href="#ch-06">支付结算</a></td><td>结算单/Mock 支付/抽佣/0 元单</td><td>二</td><td>settlements</td><td>WalletView</td><td>段 11</td></tr><tr><td>07</td><td><a href="#ch-07">电工提现</a></td><td>余额/申请/审批/防超提</td><td>二</td><td>withdrawals</td><td>WalletView, AdminWithdrawals</td><td>段 12</td></tr><tr><td>08</td><td><a href="#ch-08">评价信用</a></td><td>双向评价/信用分/申诉删除</td><td>二</td><td>reviews</td><td>DemandDetailView, AdminReviews</td><td>段 13</td></tr><tr><td>09</td><td><a href="#ch-09">消息通知</a></td><td>站内信全链路</td><td>二</td><td>notifications</td><td>MessagesView</td><td>段 14</td></tr><tr><td>10</td><td><a href="#ch-10">数据看板</a></td><td>三方数据中心</td><td>三</td><td>stats</td><td>DashboardView, AdminDashboard</td><td>段 16</td></tr><tr><td>11</td><td><a href="#ch-11">管理后台</a></td><td>审核/监管/审计/分页/清理</td><td>一 ~ 四</td><td>admin, audit, uploads</td><td>admin/*（8 页）</td><td>段 2、9、12、13、15、17D/E/F/G/H</td></tr><tr><td>12</td><td><a href="#ch-12">上线加固与运营</a></td><td>限流/健康检查/脱敏/压测</td><td>四</td><td>health + Throttler</td><td>—</td><td>段 17A/B/C</td></tr></tbody></table></div>
+<h3 id="ch-00-2">2. 功能总览（功能树）</h3>
+<pre><code>电工帮平台
+├── 用户中心与认证（01）
+│   ├── 注册（需求方/电工，手机号+密码）
+│   ├── 登录（JWT 7 天）
+│   ├── 角色权限（CUSTOMER / ELECTRICIAN / ADMIN）
+│   └── 认证限流（login/register 独立分桶，429）
+├── 电工资质认证（02）
+│   ├── 资质档案（证书号/证书类型/证书照片/技能标签/位置）
+│   ├── 管理员审核（通过/驳回 + 通知）
+│   └── 位置上报（匹配引擎输入）
+├── 需求发布管理（03）
+│   ├── 发布（设备类型/故障描述/照片/定位/预算/时效）
+│   ├── 编辑（仅发布者、仅 OPEN 态）
+│   ├── 撤销 / 管理员下架 / 恢复上架（直接进抢单池）
+│   ├── 文件上传（图片 ≤5MB）+ 孤儿文件清理
+│   └── LBS 地理编码（高德，未配置降级浏览器定位）
+├── 智能匹配与派单（04）
+│   ├── 匹配 v1：技能+资质+距离过滤，抢单模式
+│   ├── 匹配 v2：多因子加权（距离 35%/信用 25%/响应 20%/负载 20%）
+│   └── 派单+抢单混合：Top-N 优先派单 → 拒绝/超时 → 抢单池
+│       （懒过期 + 定时清扫 + 管理员催单 三重转池）
+├── 订单管理（05）
+│   └── 接单 → 状态机（上门→维修→验收→完成），并发安全守卫
+├── 支付结算（06）
+│   ├── 完成自动生成结算单（平台抽佣 10%）
+│   ├── 需求方支付（Mock 网关，幂等）
+│   └── 0 元面议单创建即结算
+├── 电工提现（07）
+│   ├── 余额 = Σ 已支付所得 − Σ 待审核提现
+│   ├── 全额/指定金额申请（进程内互斥防超提）
+│   └── 管理员打款/驳回（驳回自动释放余额）
+├── 评价信用（08）
+│   ├── 双向互评（仅双方、仅完成后、各一次）
+│   ├── 信用分 = 平均评分 × 20（无评价 100）
+│   └── 恶意差评申诉：管理员删除 → 信用分自动重算
+├── 消息通知（09）
+│   └── 站内信：接单/流转/完成/到账/提现/评价/审核/派单/转池
+├── 数据看板（10）
+│   ├── 需求方：工单数/累计支付
+│   ├── 电工：收入/余额/信用分/完成率
+│   └── 平台：GMV/佣金/匹配率/30 分钟响应达成率
+├── 管理后台（11）
+│   ├── 资质审核、需求监管（催单/下架/恢复）、订单监管
+│   ├── 提现审批、评价监管（申诉删除）
+│   ├── 操作审计日志（8 类动作，分页查询）
+│   ├── 管理端列表分页（{list,total}，加载更多）
+│   └── 孤儿文件清理、数据看板
+└── 上线加固与运营（12）
+    ├── 全局限流（内存版 Throttler，100 次/分钟/IP）
+    ├── 健康检查 GET /health（免鉴权，DB 探活）
+    ├── 手机号隐私脱敏（大厅/详情/匹配候选）
+    └── 并发压测基准 scripts/load-test.mjs</code></pre>
+<h3 id="ch-00-3">3. 开发阶段对照表</h3>
+<div class="table-wrap"><table><thead><tr><th>阶段</th><th>周期（架构文档）</th><th>里程碑</th><th>说明书</th></tr></thead><tbody><tr><td>阶段一：MVP 核心闭环</td><td>第 1-6 周</td><td>跑通「发布需求 → 电工接单 → 完成工单」全流程</td><td>01-05、11</td></tr><tr><td>阶段二：交易与信任</td><td>第 7-10 周</td><td>一笔真实付费交易 + 一次电工提现</td><td>06-09</td></tr><tr><td>阶段三：智能匹配升级</td><td>第 11-14 周</td><td>30 分钟响应达成率、匹配率核心指标上线</td><td>04、10</td></tr><tr><td>阶段四：上线与运营</td><td>第 15 周起</td><td>限流/健康/审计/脱敏上线，smoke 153 项全绿</td><td>01、03、11、12</td></tr></tbody></table></div>
+<h3 id="ch-00-4">4. 维护规范</h3>
+<ol><li>功能变更时同步更新对应说明书，并在「版本记录」行追加变更摘要</li><li>接口字段细节以 <code>api-design.md</code>（v3.1）为准，数据模型以 <code>database-design.md</code>（v3.1）为准，说明书只引用不重复</li><li>验收要点引用 <code>smoke-test.ps1</code> 段号；新增功能需同步扩展 smoke 检查点</li></ol>
+<h2 class="chapter" id="ch-01">01 用户中心与认证 功能说明书</h2>
+<blockquote><p>所属阶段：阶段一（MVP）+ 阶段四（限流加固）｜ 后端模块：<code>auth</code> / <code>users</code> ｜ 前端页面：LoginView（登录）、ProfileView（个人中心）</p><p>接口细节：api-design.md §2.1 认证、§2.2 用户 ｜ 数据模型：database-design.md §2.1 users ｜ 验收：smoke 段 1、17B</p></blockquote>
+<h3 id="ch-01-1">1. 功能定位</h3>
+<p>平台三类用户（需求方/电工/管理员）的统一注册、登录与鉴权入口。JWT Bearer 认证，角色权限由 RolesGuard 控制。阶段四叠加认证接口限流防撞库。</p>
+<h3 id="ch-01-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>说明</th><th>典型权限</th></tr></thead><tbody><tr><td>CUSTOMER 需求方</td><td>企业/运营商/物业</td><td>发布/编辑/撤销需求、支付账单、评价</td></tr><tr><td>ELECTRICIAN 电工</td><td>持证维修人员</td><td>提交资质、上报位置、接单/抢单、提现、评价</td></tr><tr><td>ADMIN 管理员</td><td>平台运营（seed 账号 <code>13800000000 / Admin@123456</code>）</td><td>管理后台全部功能（路由 <code>/admin</code>，meta.roles=['ADMIN']）</td></tr></tbody></table></div>
+<p>越权访问返回 403；无 token 访问受保护接口返回 401（前端拦截器自动跳登录页）。</p>
+<h3 id="ch-01-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>注册</td><td>手机号 + 密码 + 姓名 + 角色；手机号唯一（重复 409）；成功即返回 token 免二次登录</td><td>一</td></tr><tr><td>登录</td><td>手机号 + 密码，返回 <code>{ accessToken, user }</code>；密码错误 401</td><td>一</td></tr><tr><td>JWT</td><td>有效期 7 天，<code>Authorization: Bearer &lt;token&gt;</code></td><td>一</td></tr><tr><td>当前用户信息</td><td>GET /users/me（含电工资质档案）</td><td>一</td></tr><tr><td>认证限流</td><td>login/register 各自独立分桶，默认 10 次/分钟/IP，超限 429</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-01-4">4. 核心流程</h3>
+<pre><code>注册：POST /auth/register { phone, password, name, role }
+  → phone 格式校验（/^1[3-9]\d{9}$/）→ 查重（409）
+  → bcrypt 哈希密码 → 建 User → 签发 JWT → { accessToken, user }
+
+登录：POST /auth/login { phone, password }
+  → 查用户 → bcrypt 比对 → 失败 401 → 成功签发 JWT
+
+限流（阶段四，throttler v6 内存版）：
+  全局桶：默认 100 次/60 秒/IP（env THROTTLE_LIMIT/THROTTLE_TTL_SECONDS）
+  认证桶：login 与 register 按「控制器方法」各自计数
+         （env AUTH_THROTTLE_LIMIT=10 / AUTH_THROTTLE_TTL_MS=60000）
+  超限 → 429（内存计数，进程重启清零）</code></pre>
+<h3 id="ch-01-5">5. 业务规则</h3>
+<ul><li>phone 匹配 <code>/^1[3-9]\d{9}$/</code>，role ∈ CUSTOMER | ELECTRICIAN（注册不可直接注册 ADMIN，管理员由 seed 植入）</li><li>密码 bcrypt 不可逆存储；JWT_SECRET 生产环境必须更换强随机值</li><li>前端登录守卫：未登录跳 <code>/login</code>；<code>/admin</code> 路由校验 localStorage 中 user.role === 'ADMIN'，不满足回大厅</li></ul>
+<h3 id="ch-01-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td>/auth/register</td><td>[公开]</td><td>注册（同响应含 token）</td></tr><tr><td>POST</td><td>/auth/login</td><td>[公开]</td><td>登录（限流桶独立）</td></tr><tr><td>GET</td><td>/users/me</td><td>登录</td><td>当前用户 + 电工资质档案</td></tr><tr><td>PUT</td><td>/users/me/electrician-profile</td><td>[ELECTRICIAN]</td><td>资质档案（见 02）</td></tr><tr><td>POST</td><td>/users/me/location</td><td>[ELECTRICIAN]</td><td>位置上报（见 02）</td></tr></tbody></table></div>
+<h3 id="ch-01-7">7. 数据模型</h3>
+<p><code>users</code> 表：id / phone（唯一）/ password（bcrypt）/ name / role / createdAt / updatedAt。</p>
+<h3 id="ch-01-8">8. 验收要点（smoke）</h3>
+<ul><li>段 1：需求方/电工注册返回 token；管理员登录角色 ADMIN；无 token 401；需求方访问管理接口 403</li><li>段 17B：login 桶第 11 次请求触发 429（前 10 次 401 不占注册桶）；register 桶 4+4=8 次不触发（分桶语义验证）</li></ul>
+<h3 id="ch-01-9">9. 已知限制与生产建议</h3>
+<ul><li>限流为内存版（单实例够用）；多实例部署需换 Redis 存储（@nestjs/throttler 支持）</li><li>未接入短信验证码/实名认证；生产建议加验证码防批量注册、手机号短信验证</li><li>无刷新 token 机制：token 过期需重新登录</li></ul>
+<h2 class="chapter" id="ch-02">02 电工资质认证 功能说明书</h2>
+<blockquote><p>所属阶段：阶段一（MVP）｜ 后端模块：<code>users</code>（档案 CRUD）+ <code>admin</code>（审核）｜ 前端页面：ProfileView（提交档案）、AdminAudit（审核列表）</p><p>接口细节：api-design.md §2.2 用户、§2.7 管理后台 ｜ 数据模型：database-design.md §2.2 electrician_profiles ｜ 验收：smoke 段 2、15</p></blockquote>
+<h3 id="ch-02-1">1. 功能定位</h3>
+<p>电工持证上岗的准入机制：电工注册后提交资质档案（证书号/证书类型/证书照片/技能标签/当前位置），管理员审核通过后方可参与匹配与接单。资质审核是服务质量的底线（对标点点电工「持证上岗机制」）。</p>
+<h3 id="ch-02-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>电工</td><td>提交/更新本人资质档案；重新提交后状态重置为 PENDING</td></tr><tr><td>管理员</td><td>查看待审核列表、通过/驳回（记录 verifiedAt、通知电工）</td></tr><tr><td>需求方</td><td>无权限（非电工调用档案接口 403）</td></tr></tbody></table></div>
+<h3 id="ch-02-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>档案提交</td><td>证书号、证书类型、证书照片、技能标签（逗号分隔）、经纬度</td><td>一</td></tr><tr><td>档案更新</td><td>可反复修改；每次更新后状态重置 PENDING 重审</td><td>一</td></tr><tr><td>位置上报</td><td>POST /users/me/location 更新 lat/lng（匹配引擎输入）</td><td>一</td></tr><tr><td>管理员审核</td><td>PENDING → APPROVED（记 verifiedAt）或 REJECTED；均站内通知电工</td><td>一</td></tr><tr><td>审核审计</td><td>通过/驳回同事务写审计日志（PROFILE_APPROVE/REJECT）</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-02-4">4. 核心流程</h3>
+<pre><code>电工注册 ──→ 提交资质档案（PENDING）
+                │
+管理员查看待审核列表（GET /admin/electricians/pending）
+                ├── 通过（POST /admin/electricians/:id/approve）
+                │     → APPROVED + verifiedAt → 通知电工 → 可参与匹配/接单
+                └── 驳回（POST /admin/electricians/:id/reject）
+                      → REJECTED → 通知电工 → 可修改后重新提交（重置 PENDING）</code></pre>
+<h3 id="ch-02-5">5. 业务规则</h3>
+<ul><li><code>certType</code> ∈ TRANSFORMER（变压器）/ CHARGING_PILE（充电桩）/ BOTH（双资质）——决定可服务的设备类型，是匹配引擎的一级过滤条件</li><li><code>skills</code> 逗号分隔技能标签，匹配与前端展示直接使用</li><li><code>creditScore</code> 默认 100（评价体系写入，见 08）</li><li>审核仅处理 PENDING 态档案；通过后改档案需重审</li></ul>
+<h3 id="ch-02-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>PUT</td><td>/users/me/electrician-profile</td><td>[ELECTRICIAN]</td><td>提交/更新档案（重置 PENDING）</td></tr><tr><td>POST</td><td>/users/me/location</td><td>[ELECTRICIAN]</td><td>上报当前位置</td></tr><tr><td>GET</td><td>/admin/electricians/pending</td><td>[ADMIN]</td><td>待审核列表（分页 {list,total}）</td></tr><tr><td>POST</td><td>/admin/electricians/:id/approve</td><td>[ADMIN]</td><td>通过（事务：更新+通知+审计）</td></tr><tr><td>POST</td><td>/admin/electricians/:id/reject</td><td>[ADMIN]</td><td>驳回（事务：更新+通知+审计）</td></tr></tbody></table></div>
+<h3 id="ch-02-7">7. 数据模型</h3>
+<p><code>electrician_profiles</code> 表：userId（唯一外键）/ certNo / certType / certPhoto（可空）/ skills（可空）/ lat、lng（可空）/ creditScore（默认 100）/ status（PENDING→APPROVED/REJECTED）/ verifiedAt。</p>
+<p>索引：<code>(status, certType)</code> 支撑匹配候选过滤（APPROVED + 证书类型覆盖）。</p>
+<h3 id="ch-02-8">8. 验收要点（smoke）</h3>
+<ul><li>段 2：提交档案 PENDING → 管理员待审列表可见 → 通过后 APPROVED</li><li>段 15：第二电工完整走一遍提交+通过流程（多电工匹配场景前置）</li><li>段 17D/H：审核动作计入审计日志（PROFILE_APPROVE 共 2 条）</li></ul>
+<h3 id="ch-02-9">9. 已知限制与生产建议</h3>
+<ul><li>证书照片仅存储 URL，未做 OCR/真伪核验；生产建议接证件识别接口 + 国家证书库校验</li><li>证书无有效期字段；持证类目如引入年审机制需扩展（匹配 v2 的「证书有效期过滤」为架构文档预留项）</li></ul>
+<h2 class="chapter" id="ch-03">03 需求发布管理 功能说明书</h2>
+<blockquote><p>所属阶段：阶段一（MVP）+ 阶段四（恢复上架/孤儿清理）｜ 后端模块：<code>demands</code> / <code>lbs</code> / <code>uploads</code> ｜ 前端页面：HallView（大厅）、PublishView（发布/编辑）、DemandDetailView（详情）</p><p>接口细节：api-design.md §2.3 需求、§2.8 上传、§2.9 LBS ｜ 数据模型：database-design.md §2.3 demands ｜ 验收：smoke 段 3、7、8、10、17F/G</p></blockquote>
+<h3 id="ch-03-1">1. 功能定位</h3>
+<p>需求方发布变压器/充电桩维护需求（故障描述、照片、定位、预算、时效），平台自动触发智能匹配与派单（见 04）。需求是平台撮合业务的起点与大厅的信息载体。</p>
+<h3 id="ch-03-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>需求方</td><td>发布、编辑（仅本人、仅 OPEN 态）、撤销（仅本人、仅 OPEN 态）</td></tr><tr><td>电工</td><td>大厅浏览、详情查看（接单见 05）</td></tr><tr><td>管理员</td><td>下架（OPEN → OFFLINE）、恢复上架（OFFLINE → OPEN）、催单转池（见 04）</td></tr><tr><td>所有登录用户</td><td>上传故障照片</td></tr></tbody></table></div>
+<h3 id="ch-03-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>发布需求</td><td>设备类型/标题/描述/地址/经纬度（必填）/预算/时效（选填）/照片</td><td>一</td></tr><tr><td>需求大厅</td><td>仅 OPEN 状态，支持 <code>?deviceType=</code> 筛选，含派单状态</td><td>一</td></tr><tr><td>需求详情</td><td>含发布人、当前工单、匹配候选；触发派单懒过期检查</td><td>一/三</td></tr><tr><td>编辑需求</td><td>仅发布者本人、仅 OPEN 态，全部字段可选；非本人 403、接单后 400</td><td>一</td></tr><tr><td>撤销需求</td><td>仅发布者、仅 OPEN 态；同步失效 PENDING 派单</td><td>一/三</td></tr><tr><td>图片上传</td><td><code>image/*</code> ≤5MB，uuid 文件名落盘 <code>backend/uploads/</code>，静态路径直访</td><td>一</td></tr><tr><td>地理编码</td><td>高德地址文本 → 经纬度；未配置 AMAP_KEY 优雅降级 503</td><td>一</td></tr><tr><td>管理员下架</td><td>OPEN → OFFLINE，大厅不再展示，同步失效 PENDING 派单 + 审计</td><td>一/四</td></tr><tr><td>恢复上架</td><td>OFFLINE → OPEN + IN_POOL + openPoolAt=now（直接进抢单池）+ 审计</td><td>四</td></tr><tr><td>孤儿文件清理</td><td>管理员手动清理未引用上传文件（24h mtime 宽限）</td><td>四</td></tr><tr><td>手机号脱敏</td><td>大厅/详情按角色脱敏（见 12）</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-03-4">4. 核心流程</h3>
+<pre><code>发布需求（POST /demands）──→ 校验（角色/字段/lat,lng 必填）
+        → 创建 Demand（OPEN）
+        → 智能匹配 Top-N（见 04）
+        ├─ 有候选：建 N 条 PENDING 派单 + poolStatus=DISPATCHING
+        └─ 无候选：poolStatus=IN_POOL 直接进抢单池
+
+需求生命周期：
+  OPEN ──电工接单──→ ACCEPTED ──状态机──→ COMPLETED（见 05）
+   ├─ 发布者撤销 → CANCELLED（终态）
+   ├─ 管理员下架 → OFFLINE ──管理员恢复上架──→ OPEN + IN_POOL（直接进抢单池）
+   └─ 派单超时 → 仍 OPEN，转抢单池（见 04）
+
+照片上传：POST /uploads（multipart）→ { url } → 需求 photos 逗号拼接存储
+孤儿清理：POST /admin/uploads/cleanup
+  → 引用集 = demands.photos 逗号拆分 ∪ profiles.certPhoto
+  → 未引用 且 mtime &gt; 24h → 删除；24h 内新鲜文件跳过（并发上传宽限）</code></pre>
+<h3 id="ch-03-5">5. 业务规则</h3>
+<ul><li>lat/lng 必填（浏览器定位或高德地理编码获得）；budget/deadline 选填，budget 空 = 面议</li><li>编辑/撤销用「仅本人 + 仅 OPEN」双守卫；撤销（CANCELLED）与下架（OFFLINE）同步将 PENDING 派单置 EXPIRED</li><li>恢复上架显式置 <code>IN_POOL + openPoolAt</code>：不重新派单（规避 Dispatch 唯一约束冲突、重复派单、懒过期误转池）</li><li>编辑后 photos 支持逗号拼接多张；上传文件 uuid 命名规避中文乱码</li></ul>
+<h3 id="ch-03-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td>/demands</td><td>[CUSTOMER]</td><td>发布（自动匹配+派单）</td></tr><tr><td>PUT</td><td>/demands/:id</td><td>[CUSTOMER]</td><td>编辑（仅本人、仅 OPEN）</td></tr><tr><td>GET</td><td>/demands</td><td>登录</td><td>大厅（<code>?deviceType=</code>）</td></tr><tr><td>GET</td><td>/demands/:id</td><td>登录</td><td>详情（含脱敏规则、懒过期触发）</td></tr><tr><td>POST</td><td>/demands/:id/cancel</td><td>[CUSTOMER]</td><td>撤销（仅本人、仅 OPEN）</td></tr><tr><td>POST</td><td>/uploads</td><td>登录</td><td>图片上传（≤5MB）</td></tr><tr><td>POST</td><td>/lbs/geocode</td><td>登录</td><td>地址 → 经纬度（未配 Key 503）</td></tr><tr><td>POST</td><td>/admin/demands/:id/offline</td><td>[ADMIN]</td><td>下架（OPEN → OFFLINE）</td></tr><tr><td>POST</td><td>/admin/demands/:id/restore</td><td>[ADMIN]</td><td>恢复上架（OFFLINE → OPEN+IN_POOL）</td></tr><tr><td>POST</td><td>/admin/uploads/cleanup</td><td>[ADMIN]</td><td>孤儿文件清理</td></tr></tbody></table></div>
+<h3 id="ch-03-7">7. 数据模型</h3>
+<p><code>demands</code> 表：customerId / deviceType / title / description / photos（逗号分隔）/ address / lat、lng / budget（可空）/ deadline（可空）/ status（OPEN/ACCEPTED/COMPLETED/CANCELLED/OFFLINE）/ poolStatus（DISPATCHING/IN_POOL）/ openPoolAt。</p>
+<h3 id="ch-03-8">8. 验收要点（smoke）</h3>
+<ul><li>段 3：发布 OPEN + 大厅可见（deviceType 筛选）</li><li>段 7：无 token 上传 401、带 token 上传返回 URL、静态访问 200</li><li>段 8：本人编辑成功、非发布者 403、接单后编辑 400</li><li>段 10：地理编码成功（已配 Key）或 503 优雅降级（未配 Key）</li><li>段 17F：下架后大厅不可见 → 恢复上架 OPEN+IN_POOL+openPoolAt → 大厅可见 → 重复恢复 400 → 电工可抢</li><li>段 17G：清理统计 scanned=3/orphans=2/deleted=1/freedBytes&gt;0/skippedFresh=1，引用文件保留、24h 前孤儿删除、新鲜孤儿保留</li></ul>
+<h3 id="ch-03-9">9. 已知限制与生产建议</h3>
+<ul><li>上传文件本地磁盘存储（<code>backend/uploads/</code> git 忽略），无鉴权静态访问；生产换对象存储 + 签名 URL</li><li>大厅全量返回无分页；量级上来后加 cursor 分页（api-design 通用约定已注明）</li><li>图片未做内容审核（黄图/违规）；生产接内容安全 API</li><li>孤儿清理为手动触发无 cron；量级大后建议定时任务 + 冷存储归档</li></ul>
+<h2 class="chapter" id="ch-04">04 智能匹配与派单 功能说明书</h2>
+<blockquote><p>所属阶段：阶段一（匹配 v1 抢单）+ 阶段三（匹配 v2 + 派单抢单混合）｜ 后端模块：<code>matching</code> / <code>dispatches</code> ｜ 前端页面：HallView（派单区/抢单徽标）、DemandDetailView（候选列表）</p><p>接口细节：api-design.md §2.3（match）、§2.4 派单 ｜ 数据模型：database-design.md §2.4 dispatches ｜ 验收：smoke 段 4、15、16</p></blockquote>
+<h3 id="ch-04-1">1. 功能定位</h3>
+<p>平台核心引擎（架构文档 ③ 模块 ★）：按技能+资质+地理过滤候选电工，多因子加权排序，并通过「优先派单 Top-N → 超时转抢单池」的混合分发策略实现 30 分钟就近响应的运营目标。</p>
+<h3 id="ch-04-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>需求方</td><td>发布需求即自动触发匹配派单；查看详情匹配候选列表</td></tr><tr><td>电工</td><td>接收派单（拒绝/接受）；转抢单池后人人可抢</td></tr><tr><td>管理员</td><td>催单转池（运营干预，OPEN+DISPATCHING → 立即 IN_POOL）</td></tr><tr><td>登录用户</td><td>GET /demands/:id/match 查看候选</td></tr></tbody></table></div>
+<h3 id="ch-04-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>匹配 v1</td><td>技能标签过滤 + 资质已通过 + 距离过滤，简单排序，抢单模式</td><td>一</td></tr><tr><td>匹配 v2</td><td>多因子加权：距离 35% / 信用 25% / 响应速度 20% / 负载均衡 20%</td><td>三</td></tr><tr><td>距离计算</td><td>Haversine 公式（SQLite 全表内存计算，未依赖 Redis GEO）</td><td>一</td></tr><tr><td>优先派单</td><td>发布时匹配 Top-N（env DISPATCH_TOP_N=3）建 PENDING 派单 + 通知</td><td>三</td></tr><tr><td>派单响应</td><td>被派电工可接单（本派单 ACCEPTED）或拒绝（REJECTED）</td><td>三</td></tr><tr><td>超时转池</td><td>超时（env DISPATCH_TIMEOUT_MINUTES=30）全部 PENDING → EXPIRED，需求 IN_POOL</td><td>三</td></tr><tr><td>转池三重机制</td><td>懒过期（详情触发，主）+ 定时清扫（env DISPATCH_SCAN_SECONDS，兜底）+ 管理员催单</td><td>三</td></tr><tr><td>接单收尾</td><td>被派电工接单后同需求其余 PENDING 派单全部 EXPIRED</td><td>三</td></tr><tr><td>派单守卫</td><td>DISPATCHING 阶段仅被派单电工可接，其余 400</td><td>三</td></tr><tr><td>候选脱敏</td><td>匹配候选手机号掩码（见 12）</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-04-4">4. 核心流程</h3>
+<pre><code>发布需求（OPEN）
+  → 匹配 v2 过滤：
+    1. 证书类型覆盖设备类型（TRANSFORMER 需求匹配 TRANSFORMER/BOTH，充电桩同理）
+    2. 档案 APPROVED；3. 已上报位置
+  → 多因子评分（权重 env 可配，自动归一化）：
+    score = 0.35×距离分 + 0.25×信用分 + 0.2×响应速度分 + 0.2×负载分
+    距离分：≤5km=100 / ≤10km=70 / ≤20km=40 / 否则 0
+    信用分：评价体系信用分原值（0-100）
+    响应速度分：历史 (acceptedAt − 需求发布时间) 均值分钟，clamp(100−均值, 0, 100)；无历史按 30 分钟
+    负载分：近 14 天活跃工单数 n → max(0, 100 − n×20)
+  → 综合分降序（同分按距离近、信用高），最多 20 条
+
+分发（派单-抢单混合）：
+  匹配 Top-N（DISPATCH_TOP_N）
+    ├─ 有候选 → 建 N 条 PENDING 派单 + 通知 → 需求 DISPATCHING
+    │     ├─ 被派电工接单 → 需求 ACCEPTED，本派单 ACCEPTED，其余 EXPIRED
+    │     ├─ 被派电工拒绝 → 该派单 REJECTED（其余派单继续有效）
+    │     └─ 超时（或管理员催单/懒过期/定时清扫触发）
+    │           → 全部 PENDING EXPIRED → 需求 IN_POOL + openPoolAt
+    │           → 通知其余候选（Top-10 减已派单者，DEMAND_IN_POOL）
+    └─ 无候选 → 直接 IN_POOL
+
+接单权限守卫（阶段三分阶段生效）：
+  DISPATCHING 需求：仅「被派单且派单仍 PENDING」的电工可接，否则 400
+  IN_POOL 需求：任意匹配电工可抢（v1 行为）</code></pre>
+<h3 id="ch-04-5">5. 业务规则</h3>
+<ul><li>派单唯一约束 <code>(demandId, electricianId)</code>：同一需求对同一电工至多一条派单（恢复上架不重新派单的原因之一）</li><li>派单状态机（终态不可逆）：PENDING → ACCEPTED / REJECTED / EXPIRED；已处理派单重复操作 400</li><li>转池幂等：懒过期/定时清扫/催单全部复用 <code>DispatchesService.expireForDemand</code>（幂等，吞错重试）</li><li>SQLite 无行锁：并发写偶发 BUSY 时吞错，由懒过期兜底重试</li><li>评分数据不落库：响应速度/接单量评分时批量拉原始工单内存计算，保持派单/大厅/看板口径一致</li></ul>
+<h3 id="ch-04-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/demands/:id/match</td><td>登录</td><td>候选列表（candidates 含 distanceKm/score/responseMinutes/recentOrders）</td></tr><tr><td>GET</td><td>/dispatches/mine</td><td>[ELECTRICIAN]</td><td>我的待响应派单（含需求摘要）</td></tr><tr><td>POST</td><td>/dispatches/:id/reject</td><td>[ELECTRICIAN]</td><td>拒绝派单（仅本人 PENDING → REJECTED）</td></tr><tr><td>POST</td><td>/admin/demands/:id/force-pool</td><td>[ADMIN]</td><td>催单转池（OPEN+DISPATCHING → IN_POOL+openPoolAt，审计）</td></tr></tbody></table></div>
+<h3 id="ch-04-7">7. 数据模型</h3>
+<p><code>dispatches</code> 表：demandId / electricianId（联合唯一）/ status / dispatchedAt / respondedAt。</p>
+<p>索引：<code>(demandId, status)</code> 派单清扫与接单收尾 updateMany；<code>(electricianId, status)</code> 我的待响应派单。</p>
+<h3 id="ch-04-8">8. 验收要点（smoke）</h3>
+<ul><li>段 4：匹配到候选、本轮电工在列、距离约 2.8km 精确、技能标签返回</li><li>段 15：发布即 DISPATCHING + 派单 PENDING + 派单含需求摘要；非派单电工接单 400；被派电工接单成功；接单后待响应派单消失；v2 字段（score/responseMinutes/recentOrders）+ 降序排序 + 综合分领先者=距离近者；拒绝派单 REJECTED、重复拒绝 400；催单转池后第二电工抢单成功；催单非派单中需求 400</li><li>段 16：发布 1 分钟后自动转池（≤90s 轮询，懒过期或扫描触发）、超时派单失效</li></ul>
+<h3 id="ch-04-9">9. 已知限制与生产建议</h3>
+<ul><li>半径搜索为 SQLite 全表 + 内存 Haversine（演示规模够用）；量级上来后换 Redis GEO 半径搜索（架构文档既定路线）</li><li>评分权重全局 env 统一，未按城市/时段个性化；可引入电工分层运营参数</li><li>派单超时依赖懒过期+短间隔扫描，弱实时；生产可换消息队列延迟消息（架构文档规划 RocketMQ/RabbitMQ）</li></ul>
+<h2 class="chapter" id="ch-05">05 订单管理 功能说明书</h2>
+<blockquote><p>所属阶段：阶段一（MVP）｜ 后端模块：<code>orders</code> ｜ 前端页面：OrdersView（我的工单）、DemandDetailView（接单/状态操作）</p><p>接口细节：api-design.md §2.5 工单 ｜ 数据模型：database-design.md §2.5 orders ｜ 验收：smoke 段 5、6</p></blockquote>
+<h3 id="ch-05-1">1. 功能定位</h3>
+<p>撮合结果落地为工单后的全流程管理：接单（含派单阶段守卫）、五段状态机流转（上门→维修→验收→完成）、双方工单查询。工单完成时自动生成结算单（见 06）。</p>
+<h3 id="ch-05-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>电工</td><td>接单（资质/证书/派单守卫校验）、状态流转、查看自己接的工单</td></tr><tr><td>需求方</td><td>状态流转（如确认完成）、查看自己发布的工单</td></tr><tr><td>管理员</td><td>订单监管列表（只读，见 11）</td></tr></tbody></table></div>
+<p>状态流转由工单双方均可操作（后端校验合法性）。</p>
+<h3 id="ch-05-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>接单</td><td>POST /orders/:demandId/accept，事务内：创建订单 + 需求 ACCEPTED + 收尾派单</td><td>一/三</td></tr><tr><td>状态机</td><td>ACCEPTED → ON_SITE → REPAIRING → AWAITING_ACCEPTANCE → COMPLETED</td><td>一</td></tr><tr><td>取消</td><td>任意中间态 → CANCELLED（合法流转校验，非法 400）</td><td>一</td></tr><tr><td>工单查询</td><td>GET /orders/mine 双口径：需求方=我发布的，电工=我接的</td><td>一</td></tr><tr><td>完成结算</td><td>到 COMPLETED 自动生成结算单（金额=预算，佣金 10%）</td><td>二</td></tr><tr><td>派单守卫</td><td>DISPATCHING 需求仅被派单电工可接（见 04）</td><td>三</td></tr><tr><td>联系方式放行</td><td>电工侧 mine 补 demand.customer.phone 完整号</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-05-4">4. 核心流程</h3>
+<pre><code>接单（POST /orders/:demandId/accept）校验（任一不满足 400）：
+  1. 需求 OPEN；2. 非本人发布；3. 档案 APPROVED；4. 证书类型匹配
+  5. 该电工在该需求上无未取消工单；6. 派单阶段：被派单且派单 PENDING
+
+接单事务（并发安全）：
+  $transaction {
+    条件更新 updateMany(where: { id, status: OPEN }) → 影响行数 0 = 已被抢，400
+    → 创建 Order(ACCEPTED) + Demand(ACCEPTED)
+    → 本派单 ACCEPTED + 同需求其余 PENDING → EXPIRED
+    → 通知需求方（ORDER_ACCEPTED）
+  }
+
+状态机（VALID_TRANSITIONS）：
+  ACCEPTED → ON_SITE → REPAIRING → AWAITING_ACCEPTANCE → COMPLETED
+      └──────────┴──────────┴─────────────┘
+            任意中间态可 → CANCELLED
+  每步流转站内通知对方（ORDER_STATUS）；COMPLETED 时：
+    生成结算单（budget 为空 → 0 元面议单）+ 通知（ORDER_COMPLETED）</code></pre>
+<h3 id="ch-05-5">5. 业务规则</h3>
+<ul><li>状态流转严格按 <code>VALID_TRANSITIONS</code>，跳级/回退 400（如 ACCEPTED 直接 COMPLETED 被拒）</li><li>接单并发守卫：<code>updateMany(where: { id, status: OPEN })</code> 影响行数为 0 即失败（SQLite 无行锁的替代方案）</li><li>重复接单 400（同一电工同一需求已有未取消工单）</li><li>需求状态与工单状态联动：接单 → 需求 ACCEPTED；完成 → 需求 COMPLETED；需求撤销/下架不影响已有工单</li><li>完成后双方才可互评（见 08）</li></ul>
+<h3 id="ch-05-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td>/orders/:demandId/accept</td><td>[ELECTRICIAN]</td><td>接单（事务）</td></tr><tr><td>POST</td><td>/orders/:id/status</td><td>工单双方</td><td>状态流转（体 <code>{ status }</code>）</td></tr><tr><td>GET</td><td>/orders/mine</td><td>登录</td><td>我的工单（双口径）</td></tr></tbody></table></div>
+<h3 id="ch-05-7">7. 数据模型</h3>
+<p><code>orders</code> 表：demandId / electricianId / status / acceptedAt / completedAt。</p>
+<p>索引：<code>(electricianId, status)</code> 我的工单+匹配评分聚合；<code>(demandId)</code> 需求方工单/看板 groupBy。</p>
+<h3 id="ch-05-8">8. 验收要点（smoke）</h3>
+<ul><li>段 5：接单 ACCEPTED、重复接单 400、非法跳转（ACCEPTED→COMPLETED）400、ON_SITE→REPAIRING→AWAITING_ACCEPTANCE 流转成功、需求方验收 COMPLETED、需求状态同步</li><li>段 6：需求方/电工各自看到自己的工单</li><li>段 15：派单中非被派电工接单 400、被派电工接单成功</li><li>段 16：超时转池后任意匹配电工可抢（接单成功）</li></ul>
+<h3 id="ch-05-9">9. 已知限制与生产建议</h3>
+<ul><li>无上门打卡/完工回传的现场留痕（点点电工「现场标准化作业/完工回传」模式未实现，可作为后续迭代方向）</li><li>状态流转未记录操作时间线（仅 updatedAt）；生产建议加工单时间线留痕表</li><li>取消工单无违约金/规则约束（任意中间态可取消）；生产需按平台规则细化</li></ul>
+<h2 class="chapter" id="ch-06">06 支付结算 功能说明书</h2>
+<blockquote><p>所属阶段：阶段二（交易与信任）｜ 后端模块：<code>settlements</code> ｜ 前端页面：WalletView（钱包/账单）</p><p>接口细节：api-design.md §2.10 结算支付 ｜ 数据模型：database-design.md §2.6 settlements ｜ 验收：smoke 段 11</p></blockquote>
+<h3 id="ch-06-1">1. 功能定位</h3>
+<p>工单完成后的结算环节（架构文档 ⑤ 模块）：平台抽佣 10%、需求方在线支付（当前 Mock 网关）、电工所得入账（供提现，见 07）。通过 <code>PaymentProvider</code> 接口抽象，接真实微信/支付宝仅需换实现。</p>
+<h3 id="ch-06-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>需求方</td><td>查看自己的账单、支付自己的账单（非本人 403、重复支付 400）</td></tr><tr><td>电工</td><td>查看自己的所得账单（含工单标题、支付状态）</td></tr><tr><td>管理员</td><td>结算数据进入平台看板（见 10）</td></tr></tbody></table></div>
+<h3 id="ch-06-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>自动生成</td><td>工单 COMPLETED 时事务内生成结算单：金额=需求预算、佣金 10%、电工所得 90%</td><td>二</td></tr><tr><td>0 元面议单</td><td>budget 为空的工单完成时直接置 PAID（无支付环节、paymentMethod=null）</td><td>二</td></tr><tr><td>模拟支付</td><td>POST /settlements/:id/pay → PaymentProvider(MOCK) → PAID + paidAt + 通知电工到账</td><td>二</td></tr><tr><td>支付幂等</td><td>重复支付 400</td><td>二</td></tr><tr><td>账单查询</td><td>GET /settlements/mine 双口径：需求方=可支付账单，电工=所得（含工单标题）</td><td>二</td></tr><tr><td>提现挂载</td><td>打款后结算单挂入提现单 withdrawalId（防重复入池，见 07）</td><td>二</td></tr></tbody></table></div>
+<h3 id="ch-06-4">4. 核心流程</h3>
+<pre><code>工单 COMPLETED（订单事务内）
+  → 创建 Settlement {
+      amount = demand.budget（空 → 0）
+      commissionRate = 0.1, commission = amount × 0.1
+      electricianAmount = amount − commission
+      status = amount == 0 ? PAID : PENDING
+    }
+
+需求方支付（POST /settlements/:id/pay）：
+  → 校验：本人账单、status=PENDING（否则 400/403）
+  → PaymentProvider.pay()（MOCK：直接成功）
+  → status=PAID + paidAt + paymentMethod=MOCK
+  → 通知电工 SETTLEMENT_PAID</code></pre>
+<h3 id="ch-06-5">5. 业务规则</h3>
+<ul><li>抽佣比例 <code>commissionRate</code> 默认 0.1（env 未外置；生产按平台规则调整）</li><li>一笔工单一笔结算单（orderId 唯一）</li><li>支付与提现联动：电工所得支付后进入可提现余额（余额公式见 07）</li><li>0 元面议单：无支付方式、无支付时间，创建即 PAID</li></ul>
+<h3 id="ch-06-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/settlements/mine</td><td>登录</td><td>我的账单（双口径）</td></tr><tr><td>POST</td><td>/settlements/:id/pay</td><td>[CUSTOMER]</td><td>支付（幂等）</td></tr></tbody></table></div>
+<h3 id="ch-06-7">7. 数据模型</h3>
+<p><code>settlements</code> 表：orderId（唯一）/ amount / commissionRate / commission / electricianAmount / status（PENDING/PAID）/ paidAt / paymentMethod（MOCK 当前）/ withdrawalId（提现挂载，见 07）。</p>
+<h3 id="ch-06-8">8. 验收要点（smoke）</h3>
+<ul><li>段 11：完成工单生成 PENDING 账单（500 元）；0 元单创建即 PAID 且 paymentMethod=null；支付成功 PAID/MOCK/paidAt；重复支付 400；非账单方（电工）支付 403；电工账单看到已支付所得 450 元</li></ul>
+<h3 id="ch-06-9">9. 已知限制与生产建议</h3>
+<ul><li>支付为 Mock 实现（无真实扣款、无回调）；接真实网关时实现 <code>PaymentProvider</code> 接口 + 支付回调验签 + 对账（README 生产备忘已列）</li><li>无退款/部分退款流程；工单取消场景的结算处理未覆盖</li><li>金额用 Float 存储（演示够用）；生产结算建议用分为单位的整数（Decimal）避免浮点误差</li></ul>
+<h2 class="chapter" id="ch-07">07 电工提现 功能说明书</h2>
+<blockquote><p>所属阶段：阶段二（交易与信任）｜ 后端模块：<code>withdrawals</code> ｜ 前端页面：WalletView（钱包）、AdminWithdrawals（提现监管）</p><p>接口细节：api-design.md §2.11 提现 ｜ 数据模型：database-design.md §2.8 withdrawals ｜ 验收：smoke 段 12</p></blockquote>
+<h3 id="ch-07-1">1. 功能定位</h3>
+<p>电工将已到账所得提现至银行卡（当前记账 + 线下打款）。含可提现余额计算、防超提（进程内互斥 + 事务重校验）、管理员审批（打款/驳回）闭环。</p>
+<h3 id="ch-07-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>电工</td><td>查看余额与提现记录、申请提现（缺省全额、可指定金额）</td></tr><tr><td>管理员</td><td>提现监管列表（?status= 筛选）、通过打款（挂载结算单）、驳回（备注原因，余额释放）</td></tr><tr><td>需求方</td><td>无</td></tr></tbody></table></div>
+<h3 id="ch-07-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>余额查询</td><td>GET /withdrawals/mine → <code>{ balance, list }</code></td><td>二</td></tr><tr><td>提现申请</td><td>POST /withdrawals/mine（体 amount 选填，缺省=全额）→ REQUESTED</td><td>二</td></tr><tr><td>防超提</td><td>进程内按电工 ID 互斥队列 + 事务内重校验余额；超额 400</td><td>二</td></tr><tr><td>审批通过</td><td>PAID + processedBy/processedAt + 相关结算单挂入提现单（withdrawalId）</td><td>二</td></tr><tr><td>审批驳回</td><td>REJECTED + note（原因）+ 余额自动释放（REQUESTED 扣减回滚）</td><td>二</td></tr><tr><td>提现审计</td><td>通过/驳回同事务写审计日志（WITHDRAWAL_APPROVE/REJECT，detail 含金额与原因）</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-07-4">4. 核心流程</h3>
+<pre><code>余额公式：balance = Σ 已支付且未挂提现单的电工所得 − Σ 待审核(REQUESTED)提现金额
+
+申请提现：
+  → 互斥队列（按电工 ID 串行）→ 事务内重算余额 → amount ≤ balance（否则 400）
+  → 建 Withdrawal(REQUESTED) → 余额即时扣减（REQUESTED 计入待审核）
+
+管理员审批：
+  通过（POST /admin/withdrawals/:id/approve）
+    → REQUESTED → PAID + processedBy/At
+    → 该电工全部已支付未挂单所得挂入本提现单（withdrawalId，防重复入池）
+    → 通知电工 + 审计
+  驳回（POST /admin/withdrawals/:id/reject { note? }）
+    → REQUESTED → REJECTED + note
+    → REQUESTED 扣减自动释放 → 余额回滚恢复
+    → 通知电工 + 审计</code></pre>
+<h3 id="ch-07-5">5. 业务规则</h3>
+<ul><li>超额申请 400；余额为 0 再提现 400</li><li>仅 REQUESTED 态可审批；已处理提现重复审批 400</li><li>防超提双保险：进程内互斥队列（单实例）+ 事务内余额重校验（SQLite 无行锁）</li><li>打款为「记账 + 线下打款」模拟：无真实转账，README 生产备忘注明接微信/支付宝商家转账</li></ul>
+<h3 id="ch-07-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/withdrawals/mine</td><td>[ELECTRICIAN]</td><td><code>{ balance, list }</code></td></tr><tr><td>POST</td><td>/withdrawals/mine</td><td>[ELECTRICIAN]</td><td>申请提现（amount 选填）</td></tr><tr><td>GET</td><td>/admin/withdrawals</td><td>[ADMIN]</td><td>提现监管（分页 + ?status=）</td></tr><tr><td>POST</td><td>/admin/withdrawals/:id/approve</td><td>[ADMIN]</td><td>通过打款（事务+审计）</td></tr><tr><td>POST</td><td>/admin/withdrawals/:id/reject</td><td>[ADMIN]</td><td>驳回（体 { note }，事务+审计）</td></tr></tbody></table></div>
+<h3 id="ch-07-7">7. 数据模型</h3>
+<p><code>withdrawals</code> 表：electricianId / amount / status（REQUESTED/PAID/REJECTED）/ note / processedBy / processedAt。关联：<code>settlements.withdrawalId</code> 挂载打款入池的结算单。</p>
+<h3 id="ch-07-8">8. 验收要点（smoke）</h3>
+<ul><li>段 12：余额 450；超额 451 拒绝 400；全额申请成功（REQUESTED）后余额归零；余额为 0 再提现 400；管理端待审核列表可见；通过 → PAID；再造一单支付后余额恢复 450；驳回（含 note）→ REJECTED 且余额回滚恢复 450</li><li>段 17D/H：提现批/驳计入审计日志（WITHDRAWAL_APPROVE=1 / WITHDRAWAL_REJECT=1）</li></ul>
+<h3 id="ch-07-9">9. 已知限制与生产建议</h3>
+<ul><li>提现互斥为进程内锁（单实例够用）；多实例部署换分布式锁（README 生产备忘已列）</li><li>无最低提现金额/手续费/到账时间等运营规则；生产按平台财务规则补充</li><li>提现打款无流水号与银行信息字段；接真实打款需扩展收款账户信息</li></ul>
+<h2 class="chapter" id="ch-08">08 评价信用 功能说明书</h2>
+<blockquote><p>所属阶段：阶段二（交易与信任）｜ 后端模块：<code>reviews</code> ｜ 前端页面：DemandDetailView（提交评价）、AdminReviews（评价监管）</p><p>接口细节：api-design.md §2.12 评价 ｜ 数据模型：database-design.md §2.7 reviews ｜ 验收：smoke 段 13</p></blockquote>
+<h3 id="ch-08-1">1. 功能定位</h3>
+<p>工单完成后需求方与电工双向互评（1-5 星 + 评语），信用分由平均评分实时重算并作为匹配引擎 v2 的排序因子（信用权重 25%）。管理员对恶意差评有申诉删除通道，删除后信用分自动回算。对标点点电工「数字化信用评价体系」——高质量电工获得更高排序、更多派单。</p>
+<h3 id="ch-08-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>工单双方（需求方/电工）</td><td>对已完成工单互评，各一次；无关用户 403</td></tr><tr><td>管理员</td><td>评价监管列表（分页）、删除评价（差评申诉，自动重算信用分，审计 REVIEW_DELETE）</td></tr></tbody></table></div>
+<h3 id="ch-08-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>双向评价</td><td>POST /orders/:orderId/reviews <code>{ score 1-5, comment? }</code></td><td>二</td></tr><tr><td>评价约束</td><td>仅 COMPLETED 工单、仅双方可评、同一人同一工单一次（重复 400）</td><td>二</td></tr><tr><td>信用分计算</td><td>creditScore = 平均评分 × 20（无评价 = 100），创建/删除同事务重算</td><td>二</td></tr><tr><td>评价列表</td><td>GET /orders/:orderId/reviews（登录可看）</td><td>二</td></tr><tr><td>申诉删除</td><td>DELETE /admin/reviews/:id 删除并重算被评价方信用分 + 审计</td><td>二/四</td></tr></tbody></table></div>
+<h3 id="ch-08-4">4. 核心流程</h3>
+<pre><code>工单 COMPLETED 后：
+  需求方评价电工（4 星）→ reviews 新增
+    → 事务内重算电工信用分：平均分 4 × 20 = 80
+  电工反向评价需求方（5 星）→ 独立计入需求方信用（当前匹配引擎不使用需求方信用分）
+
+恶意差评申诉：
+  管理员删除评价 → 事务内：删除 review + 重算被评价方信用分（如剩 0 条 → 100）
+  → 审计日志 REVIEW_DELETE（detail 含 orderId/reviewerId/revieweeId）</code></pre>
+<h3 id="ch-08-5">5. 业务规则</h3>
+<ul><li>评价校验：非 COMPLETED 工单 400；工单双方之外用户 403；同一人同一工单重复评 400</li><li><code>@@unique([orderId, reviewerId])</code> 数据库层保证唯一</li><li>信用分 = 平均分 × 20，浮动范围 20-100；初始（无评价）100；删除评价实时回算</li><li>信用分是匹配 v2 的输入（权重 0.25），变更即时影响后续匹配排序</li><li>评价内容为纯文本（无图片、无追评）</li></ul>
+<h3 id="ch-08-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>POST</td><td>/orders/:orderId/reviews</td><td>工单双方</td><td>提交评价</td></tr><tr><td>GET</td><td>/orders/:orderId/reviews</td><td>登录</td><td>工单评价列表</td></tr><tr><td>GET</td><td>/admin/reviews</td><td>[ADMIN]</td><td>评价监管（分页）</td></tr><tr><td>DELETE</td><td>/admin/reviews/:id</td><td>[ADMIN]</td><td>删除并重算信用分（审计）</td></tr></tbody></table></div>
+<h3 id="ch-08-7">7. 数据模型</h3>
+<p><code>reviews</code> 表：orderId / reviewerId（@relation ReviewGiver）/ revieweeId（@relation ReviewReceiver）/ score（1-5）/ comment（≤500 字）。</p>
+<h3 id="ch-08-8">8. 验收要点（smoke）</h3>
+<ul><li>段 13：初始信用分 100；顾客 4 星评价成功；重复评价 400；信用分重算 80（4×20）；电工反向评价成功；工单评价列表 2 条；未完成工单评价 400；双方之外用户 403；管理端列表可见；管理员删除评价后信用分回 100、列表剩 1 条</li><li>段 17D/H：删除评价计入审计日志（REVIEW_DELETE=1）</li></ul>
+<h3 id="ch-08-9">9. 已知限制与生产建议</h3>
+<ul><li>信用分算法为线性均值（20-100），无时间衰减/加权/异常剔除；生产可按点点电工「服务数据信用体系」引入更多维度（响应速度、投诉率、验收通过率）</li><li>评价不可追评/不可编辑；恶意评价仅有管理端删除通道（无自动风控识别）</li><li>需求方信用分已计算但未参与任何业务规则；可作为后续需求方分层运营的输入</li></ul>
+<h2 class="chapter" id="ch-09">09 消息通知 功能说明书</h2>
+<blockquote><p>所属阶段：阶段二（交易与信任）｜ 后端模块：<code>notifications</code> ｜ 前端页面：MessagesView（消息通知）</p><p>接口细节：api-design.md §2.13 站内通知 ｜ 数据模型：database-design.md §2.9 notifications ｜ 验收：smoke 段 14</p></blockquote>
+<h3 id="ch-09-1">1. 功能定位</h3>
+<p>业务事件的全链路站内信：接单提醒、状态流转、工单完成、结算到账、提现结果、评价收到、资质审核、派单、转池（阶段三）。所有通知与业务变更<strong>同事务写入</strong>，保证「业务成功必有通知、业务失败必无通知」。</p>
+<h3 id="ch-09-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>权限</th></tr></thead><tbody><tr><td>登录用户</td><td>查看自己的通知（最近 50 条 + 未读数）、单条已读、全部已读</td></tr></tbody></table></div>
+<p>通知不可删除（自动由系统写入，仅本人可读）。</p>
+<h3 id="ch-09-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>通知列表</td><td>GET /notifications → <code>{ list, unread }</code>（最近 50 条，按时间倒序）</td><td>二</td></tr><tr><td>单条已读</td><td>POST /notifications/:id/read</td><td>二</td></tr><tr><td>全部已读</td><td>POST /notifications/read-all</td><td>二</td></tr><tr><td>事件全覆盖</td><td>10 类业务事件同事务写入（见下）</td><td>二/三</td></tr></tbody></table></div>
+<h3 id="ch-09-4">4. 事件类型清单</h3>
+<div class="table-wrap"><table><thead><tr><th>通知类型</th><th>触发时机</th><th>接收人</th><th>阶段</th></tr></thead><tbody><tr><td>PROFILE_APPROVE / PROFILE_REJECT</td><td>资质审核通过/驳回</td><td>电工</td><td>二</td></tr><tr><td>ORDER_ACCEPTED</td><td>电工接单</td><td>需求方</td><td>二</td></tr><tr><td>ORDER_STATUS</td><td>工单状态流转</td><td>工单对方</td><td>二</td></tr><tr><td>ORDER_COMPLETED</td><td>工单完成</td><td>双方相关</td><td>二</td></tr><tr><td>SETTLEMENT_PAID</td><td>账单支付到账</td><td>电工</td><td>二</td></tr><tr><td>WITHDRAWAL_APPROVE / WITHDRAWAL_REJECT</td><td>提现打款/驳回</td><td>电工</td><td>二</td></tr><tr><td>REVIEW_RECEIVED</td><td>收到评价</td><td>被评价方</td><td>二</td></tr><tr><td>DEMAND_DISPATCHED</td><td>发布需求派单</td><td>被派电工</td><td>三</td></tr><tr><td>DEMAND_IN_POOL</td><td>超时/催单转抢单池</td><td>其余候选（Top-10 减已派单者）</td><td>三</td></tr></tbody></table></div>
+<h3 id="ch-09-5">5. 业务规则</h3>
+<ul><li>写入模式：<code>NotificationsService.create(dto, tx)</code> —— 各业务在自身 <code>$transaction</code> 内调用，通知与业务同生共死（复用同款模式的还有审计日志，见 11）</li><li>通知含 title/content/orderId（可空，前端点击跳转工单）</li><li>未读数 = readAt 为 null 的条数；read-all 批量置已读</li></ul>
+<h3 id="ch-09-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/notifications</td><td>登录</td><td><code>{ list, unread }</code></td></tr><tr><td>POST</td><td>/notifications/:id/read</td><td>登录</td><td>单条已读</td></tr><tr><td>POST</td><td>/notifications/read-all</td><td>登录</td><td>全部已读</td></tr></tbody></table></div>
+<h3 id="ch-09-7">7. 数据模型</h3>
+<p><code>notifications</code> 表：userId / type / title / content / orderId（可空）/ readAt（可空）。索引 <code>(userId, readAt)</code> 支撑未读计数与列表查询。</p>
+<h3 id="ch-09-8">8. 验收要点（smoke）</h3>
+<ul><li>段 14：需求方收到接单/流转/完成/评价通知（unread ≥ 4）；电工收到审核/到账/提现/评价通知（unread ≥ 4）；单条已读生效；read-all 后未读为 0</li></ul>
+<h3 id="ch-09-9">9. 已知限制与生产建议</h3>
+<ul><li>仅站内信，无短信/APP 推送（架构文档规划的短信/推送网关未接入）；生产接短信服务（30 分钟响应承诺的关键触达手段）</li><li>列表上限 50 条且不可删除；长期使用需归档/分页策略</li><li>无「消息免打扰/订阅偏好」设置；可按用户偏好扩展</li></ul>
+<h2 class="chapter" id="ch-10">10 数据看板 功能说明书</h2>
+<blockquote><p>所属阶段：阶段三（智能匹配升级）｜ 后端模块：<code>stats</code> ｜ 前端页面：DashboardView（我的数据中心）、AdminDashboard（平台看板）</p><p>接口细节：api-design.md §2.6 数据看板、§2.7（admin/stats）｜ 验收：smoke 段 16、9</p></blockquote>
+<h3 id="ch-10-1">1. 功能定位</h3>
+<p>三方数据看板（阶段三里程碑）：需求方看工单/费用、电工看收入/评分/完成率、平台看 GMV/匹配率/30 分钟响应达成率等运营核心指标。平台指标是阶段三「匹配变聪明」里程碑的度量基准。</p>
+<h3 id="ch-10-2">2. 角色与权限</h3>
+<div class="table-wrap"><table><thead><tr><th>角色</th><th>接口</th><th>口径</th></tr></thead><tbody><tr><td>需求方</td><td>GET /stats/mine</td><td>我的工单数、进行中/已完成、累计支付</td></tr><tr><td>电工</td><td>GET /stats/mine</td><td>收入（所得/可提现余额）、信用、工单数与完成率</td></tr><tr><td>管理员</td><td>GET /admin/stats</td><td>平台全量统计（用户/需求/工单/结算/提现 + 核心指标）</td></tr></tbody></table></div>
+<h3 id="ch-10-3">3. 功能清单与指标口径</h3>
+<h4>需求方看板</h4>
+<div class="table-wrap"><table><thead><tr><th>字段</th><th>口径</th></tr></thead><tbody><tr><td>orders.total / inProgress / completed</td><td>我发布的需求产生的工单</td></tr><tr><td>paidAmount</td><td>Σ 已支付结算单金额</td></tr></tbody></table></div>
+<h4>电工看板</h4>
+<div class="table-wrap"><table><thead><tr><th>字段</th><th>口径</th></tr></thead><tbody><tr><td>income.earned</td><td>Σ 已支付 electricianAmount</td></tr><tr><td>income.balance</td><td>可提现余额（与钱包同口径，见 07）</td></tr><tr><td>credit.creditScore / avgRating</td><td>信用分 / 平均评分（无评价 avgRating=null）</td></tr><tr><td>orders.total / completed / completionRate</td><td>接单数 / 完成数 / 完成率（百分比 1 位小数）</td></tr></tbody></table></div>
+<h4>平台看板（阶段三扩展，旧字段全保留）</h4>
+<div class="table-wrap"><table><thead><tr><th>字段</th><th>口径</th></tr></thead><tbody><tr><td>users / electricians / pendingProfiles</td><td>用户/电工/待审档案数</td></tr><tr><td>demands / orders / settlements / withdrawals</td><td>全量业务统计</td></tr><tr><td>platform.gmv</td><td>Σ 已支付结算单金额</td></tr><tr><td>platform.commission</td><td>Σ 已支付平台佣金</td></tr><tr><td>platform.matchRate</td><td>有工单的需求数 ÷ 活跃需求数（非 CANCELLED/OFFLINE，百分比）</td></tr><tr><td>platform.responseWithin30Rate</td><td>(接单时间 − 需求发布时间) ≤ 30 分钟的工单占比（百分比）</td></tr><tr><td>platform.avgAcceptMinutes</td><td>(接单时间 − 需求发布时间) 均值</td></tr><tr><td>platform.avgDispatchResponseMinutes</td><td>(接单时间 − 派单时间) 均值（无派单数据时两者为 null）</td></tr></tbody></table></div>
+<h3 id="ch-10-4">4. 业务规则</h3>
+<ul><li>角色口径由服务端按登录用户 role 分发（需求方/电工看到不同结构）</li><li>响应速度类指标基于原始工单行内存计算（Prisma groupBy 无法聚合日期差），与匹配引擎评分口径一致</li><li>完成率/响应率百分比保留 1 位小数</li></ul>
+<h3 id="ch-10-5">5. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/stats/mine</td><td>登录</td><td>我的数据中心（按角色返回）</td></tr><tr><td>GET</td><td>/admin/stats</td><td>[ADMIN]</td><td>平台看板</td></tr></tbody></table></div>
+<h3 id="ch-10-6">6. 数据模型</h3>
+<p>无独立表：聚合自 orders / settlements / withdrawals / reviews / demands / users 实时统计（无缓存）。</p>
+<h3 id="ch-10-7">7. 验收要点（smoke）</h3>
+<ul><li>段 16：需求方看板（工单 6/完成 3/累计支付 1000 精确断言）；电工看板（所得 900/余额 450/信用分 100/接单 5/完成 3/完成率 60）；平台看板（GMV=1000/佣金=100/响应达成率 100%/匹配率&gt;0/耗时指标存在/旧字段兼容）</li><li>段 9：管理端看板基础统计（users/orders/demands 计数）</li></ul>
+<h3 id="ch-10-8">8. 已知限制与生产建议</h3>
+<ul><li>全量实时聚合无缓存/物化视图；数据量大后需定时物化（如每日快照表）或 OLAP 侧出数</li><li>平台指标口径随 smoke 精确断言演进，变更指标需同步 smoke 段 16</li><li>无趋势图（仅当前值）；生产建议补时间序列（日活/订单趋势）与导出能力</li></ul>
+<h2 class="chapter" id="ch-11">11 管理后台 功能说明书</h2>
+<blockquote><p>所属阶段：阶段一（基础版）→ 阶段二（提现/评价监管）→ 阶段四（审计/分页/恢复上架/孤儿清理）｜ 后端模块：<code>admin</code> / <code>audit</code> / <code>uploads</code>（CleanupService）</p><p>前端页面：admin/ 8 页（AdminLayout tabbar：审核/需求/工单/提现/评价/日志/看板）</p><p>接口细节：api-design.md §2.7 管理后台 ｜ 验收：smoke 段 2、9、12、13、15、17D/E/F/G/H</p></blockquote>
+<h3 id="ch-11-1">1. 功能定位</h3>
+<p>平台运营控制台（架构文档 ⑧ 模块）：电工资质审核、需求/工单/提现/评价监管、操作审计日志、数据看板与运维工具（孤儿文件清理）。管理员登录后前端自动进入 <code>/admin</code>（路由 meta.roles=['ADMIN']，非管理员回大厅）。</p>
+<h3 id="ch-11-2">2. 角色与权限</h3>
+<p>仅 ADMIN 角色可访问（seed 账号 <code>13800000000 / Admin@123456</code>）。所有列表接口 [ADMIN] 守卫，所有写操作记录操作人（<code>@CurrentUser('sub')</code>）。</p>
+<h3 id="ch-11-3">3. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能页</th><th>功能点</th><th>说明</th><th>阶段</th></tr></thead><tbody><tr><td>资质审核</td><td>待审核列表 / 通过 / 驳回</td><td>事务：更新+通知+审计（见 02）</td><td>一/四</td></tr><tr><td>需求监管</td><td>全状态列表（?status= 筛选）/ 下架 / 催单转池 / 恢复上架</td><td>下架/恢复见 03，催单见 04；均审计</td><td>一/三/四</td></tr><tr><td>订单监管</td><td>全量工单列表</td><td>只读监管</td><td>一</td></tr><tr><td>提现监管</td><td>列表（?status=）/ 打款 / 驳回</td><td>见 07；均审计</td><td>二/四</td></tr><tr><td>评价监管</td><td>列表 / 删除（差评申诉）</td><td>删除重算信用分 + 审计（见 08）</td><td>二/四</td></tr><tr><td>操作审计日志</td><td>分页列表（?action=&amp;adminId=）</td><td>见下</td><td>四</td></tr><tr><td>数据看板</td><td>平台核心指标</td><td>见 10</td><td>三</td></tr><tr><td>孤儿文件清理</td><td>POST /admin/uploads/cleanup</td><td>见 03</td><td>四</td></tr></tbody></table></div>
+<h3 id="ch-11-4">4. 操作审计（阶段四）</h3>
+<div class="table-wrap"><table><thead><tr><th>action</th><th>触发操作</th><th>targetType</th><th>detail 示例</th></tr></thead><tbody><tr><td>PROFILE_APPROVE / PROFILE_REJECT</td><td>资质通过/驳回</td><td>ELECTRICIAN_PROFILE</td><td>—</td></tr><tr><td>DEMAND_OFFLINE</td><td>需求下架</td><td>DEMAND</td><td>需求标题</td></tr><tr><td>DEMAND_FORCE_POOL</td><td>催单转池</td><td>DEMAND</td><td>—</td></tr><tr><td>DEMAND_RESTORE</td><td>恢复上架</td><td>DEMAND</td><td>—</td></tr><tr><td>WITHDRAWAL_APPROVE / WITHDRAWAL_REJECT</td><td>提现打款/驳回</td><td>WITHDRAWAL</td><td>electricianId/amount/note</td></tr><tr><td>REVIEW_DELETE</td><td>删除评价</td><td>REVIEW</td><td>orderId/reviewerId/revieweeId</td></tr><tr><td>UPLOADS_CLEANUP</td><td>孤儿文件清理</td><td>UPLOADS</td><td>清理统计 JSON</td></tr></tbody></table></div>
+<p>规则：<strong>只记成功操作</strong>（失败校验 400/404 不落库）；除 force-pool（expireForDemand 自带事务，审计在其后直连落一条）外，全部与业务变更同事务写入。</p>
+<h3 id="ch-11-5">5. 管理端列表分页（阶段四）</h3>
+<p>6 个 GET 列表统一响应 <code>{ list, total, page, pageSize }</code>：</p>
+<ul><li>通用参数：<code>?page=</code>（默认 1）、<code>?pageSize=</code>（默认 20、上限 100，越界 400）</li><li>附加筛选：demands/withdrawals 支持 <code>?status=</code>；audit-logs 支持 <code>?action=&amp;adminId=</code></li><li>前端 usePagedList composable + 「加载更多」按钮（hasMore = list.length &lt; total）</li></ul>
+<h3 id="ch-11-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/admin/electricians/pending</td><td>待审核（分页）</td></tr><tr><td>POST</td><td>/admin/electricians/:id/approve / reject</td><td>审核（事务+审计）</td></tr><tr><td>GET</td><td>/admin/demands</td><td>需求监管（分页 + ?status=）</td></tr><tr><td>POST</td><td>/admin/demands/:id/offline / restore / force-pool</td><td>下架/恢复/催单（审计）</td></tr><tr><td>GET</td><td>/admin/orders</td><td>订单监管（分页）</td></tr><tr><td>GET</td><td>/admin/withdrawals</td><td>提现监管（分页 + ?status=）</td></tr><tr><td>POST</td><td>/admin/withdrawals/:id/approve / reject</td><td>审批（事务+审计）</td></tr><tr><td>GET</td><td>/admin/reviews</td><td>评价监管（分页）</td></tr><tr><td>DELETE</td><td>/admin/reviews/:id</td><td>删除评价（重算信用分+审计）</td></tr><tr><td>GET</td><td>/admin/audit-logs</td><td>审计日志（分页 + ?action=&amp;adminId=）</td></tr><tr><td>POST</td><td>/admin/uploads/cleanup</td><td>孤儿文件清理（审计）</td></tr><tr><td>GET</td><td>/admin/stats</td><td>平台看板</td></tr></tbody></table></div>
+<h3 id="ch-11-7">7. 数据模型</h3>
+<p><code>audit_logs</code> 表：adminId（FK）/ action / targetType / targetId（可空）/ detail（可空 JSON）/ createdAt。索引 <code>(adminId, createdAt)</code>、<code>(action, createdAt)</code>。</p>
+<h3 id="ch-11-8">8. 验收要点（smoke）</h3>
+<ul><li>段 9：下架成功（OFFLINE）+ 大厅不可见 + 重复下架 400 + 看板统计正确</li><li>段 12：提现审批通过/驳回（见 07）</li><li>段 13：评价删除 + 信用分回算（见 08）</li><li>段 17D：审计精确 total=7、action 分布精确、分页 pageSize=3→list=3/total=7、page=3→1 条、?action= 过滤 2、?adminId= 过滤 7、pageSize=999 与 page=0 均 400</li><li>段 17E：6 列表分页（demands total=9/list=3、orders 6、withdrawals 2、reviews 1、pending 0、pageSize=0 → 400）</li><li>段 17F：恢复上架 + 重复恢复 400（见 03）</li><li>段 17G：孤儿清理统计与保留/删除语义（见 03）</li><li>段 17H：审计尾账 total=10（+DEMAND_OFFLINE/DEMAND_RESTORE/UPLOADS_CLEANUP 各 1）</li></ul>
+<h3 id="ch-11-9">9. 已知限制与生产建议</h3>
+<ul><li>管理端无操作人双因素认证、无高危操作二次确认（除前端 confirm）；生产建议加权限分级（审计员/超管）</li><li>审计日志长期留存需归档策略（README 生产备忘已列）</li><li>管理端为 H5 页面（移动端布局）；桌面宽屏体验可后续优化为独立 Web 后台</li></ul>
+<h2 class="chapter" id="ch-12">12 上线加固与运营 功能说明书</h2>
+<blockquote><p>所属阶段：阶段四（上线与运营）｜ 后端模块：<code>health</code> + ThrottlerGuard（app 级）+ 各模块脱敏落点 ｜ 运维工具：scripts/load-test.mjs</p><p>接口细节：api-design.md §2.14 健康检查、§2.15 脱敏、§3 错误码（429）｜ 验收：smoke 段 17A/B/C</p></blockquote>
+<h3 id="ch-12-1">1. 功能定位</h3>
+<p>上线前的平台级加固（对应架构文档 §5.4「监控告警、日志审计、安全加固（支付/隐私合规）」+「灰度发布 + 压测」）：接口限流防刷、健康检查供部署探针、管理操作审计（见 11）、手机号隐私脱敏、并发压测基准。</p>
+<h3 id="ch-12-2">2. 功能清单</h3>
+<div class="table-wrap"><table><thead><tr><th>功能点</th><th>说明</th><th>配置</th></tr></thead><tbody><tr><td>全局限流</td><td>ThrottlerGuard 注册于 JwtAuthGuard 之前，按 IP 计数</td><td>env <code>THROTTLE_TTL_SECONDS=60</code> / <code>THROTTLE_LIMIT=100</code></td></tr><tr><td>认证限流</td><td>login/register 各自独立分桶（按控制器方法）</td><td>env <code>AUTH_THROTTLE_TTL_MS=60000</code> / <code>AUTH_THROTTLE_LIMIT=10</code></td></tr><tr><td>健康检查</td><td>GET /health 免鉴权：DB <code>SELECT 1</code> 探活 + uptime/version/timestamp</td><td>失败 503</td></tr><tr><td>手机号脱敏</td><td>大厅/详情/匹配候选掩码，业务相关方放行（见下）</td><td>—</td></tr><tr><td>压测基准</td><td>并发压测大厅/匹配/发布/看板，输出 RPS/p50/p95/p99</td><td><code>node scripts/load-test.mjs --concurrency 10 --duration 20</code></td></tr></tbody></table></div>
+<h3 id="ch-12-3">3. 限流语义（throttler v6 内存版，已验证）</h3>
+<pre><code>生成桶 key = md5(ClassName-HandlerName-IP)
+  → login 与 register 是各自独立的桶（不是共享认证桶）
+判定：totalHits &gt; limit → isBlocked → 429
+blockDuration=0（默认）：429 后下一次请求即重置计数（拦单请求不锁窗口）
+计数存内存：进程重启清零</code></pre>
+<p>smoke 段 17B 据此精确计算配额：login 桶 10 次配额（1 次管理员登录 + 9 次错误密码 401），第 11 次请求 429；register 桶 4 先前注册 + 4 次新注册 = 8 ≤ 10 不触发。</p>
+<h3 id="ch-12-4">4. 手机号脱敏规则（后端统一完成）</h3>
+<div class="table-wrap"><table><thead><tr><th>场景</th><th>规则</th></tr></thead><tbody><tr><td>需求大厅 / 匹配候选</td><td>所有手机号掩码 <code>138****5678</code></td></tr><tr><td>需求详情</td><td>发布者本人 / 该需求未取消工单电工 → 完整号；其余 → 掩码</td></tr><tr><td>orders/mine 电工侧</td><td>demand.customer.phone 完整号（修复电工接单后无法联系需求方的缺陷）</td></tr><tr><td>orders/mine 需求方侧</td><td>electrician.phone 完整号</td></tr><tr><td>管理后台</td><td>完整号（监管需要）</td></tr></tbody></table></div>
+<p>前端 maskPhone 幂等兜底（<code>if (p.includes('*')) return p</code>）避免双重脱敏。</p>
+<h3 id="ch-12-5">5. 压测基准（scripts/load-test.mjs）</h3>
+<ul><li><strong>流程</strong>：管理员登录 → 注册需求方+电工 → 资质审核通过 → 发布基线需求 → 并发轮转压 4 端点（GET /demands、GET /demands/:id/match、POST /demands 写路径、GET /admin/stats）</li><li><strong>参数</strong>：<code>--url</code>（默认 http://localhost:3000/api/v1）/ <code>--concurrency</code> / <code>--duration</code> 秒</li><li><strong>报告</strong>：按端点 requests/ok/fail/RPS/p50/p95/p99 + 失败按 HTTP 状态分类</li><li><strong>预期</strong>：SQLite 单文件库并发写出现 SQLITE_BUSY（如实计入失败并注明，读路径为准）；后端需以 <code>THROTTLE_LIMIT=10000</code> 启动避免误触限流；一次性环境专用（产生压测数据）</li><li><strong>实测参考</strong>（10 并发 × 20s）：GET /demands p50≈21ms、GET /demands/:id/match p50≈47ms、GET /admin/stats p50≈1.1s、写路径部分 SQLITE_BUSY</li></ul>
+<h3 id="ch-12-6">6. 接口清单</h3>
+<div class="table-wrap"><table><thead><tr><th>方法</th><th>路径</th><th>权限</th><th>说明</th></tr></thead><tbody><tr><td>GET</td><td>/health</td><td>[公开]</td><td>健康检查 <code>{status, uptime, version, timestamp}</code></td></tr></tbody></table></div>
+<h3 id="ch-12-7">7. 数据模型</h3>
+<p>无独立表（限流内存计数；审计日志表见 11）。</p>
+<h3 id="ch-12-8">8. 验收要点（smoke）</h3>
+<ul><li>段 17A：无 token 访问 /health 200、status=ok、version 存在、uptime ≥ 0</li><li>段 17B：限流分桶语义精确断言（login 桶第 11 次 429；register 桶 8 次不触发）</li><li>段 17C：大厅/匹配候选掩码格式（<code>^1\d{2}\*{4}\d{4}$</code>）；详情发布者/工单电工完整号、无关用户掩码；orders/mine 双口径完整号</li><li>smoke 总量 153 项全绿（阶段四扩展前 102 项零回归）</li></ul>
+<h3 id="ch-12-9">9. 已知限制与生产建议</h3>
+<ul><li>限流内存版仅单实例有效；多实例换 Redis 存储（README 生产备忘已列）</li><li>健康检查仅 DB 探活；生产建议扩展依赖健康（外部 LBS API、对象存储）与资源水位（内存/磁盘）</li><li>无监控告警体系（未接 Prometheus/Sentry）；生产按架构文档「监控告警」项接入</li><li>脱敏在后端按场景硬编码放行规则；新增暴露手机号的接口必须同步评估（可抽象为 Guard/拦截器统一处理）</li></ul>
+</main>
+<script>
+(function () {
+  // 移动端：目录下拉开关
+  var toggle = document.getElementById('toc-toggle');
+  if (toggle) {
+    toggle.addEventListener('click', function () {
+      document.body.classList.toggle('toc-open');
+    });
+  }
+  // 点击目录项后收起下拉（移动端）
+  var links = document.querySelectorAll('#toc a');
+  for (var i = 0; i < links.length; i++) {
+    links[i].addEventListener('click', function () {
+      document.body.classList.remove('toc-open');
+    });
+  }
+  // 滚动时高亮当前章节
+  var headings = Array.prototype.slice.call(document.querySelectorAll('main h2[id], main h3[id]'));
+  var current = null;
+  function onScroll() {
+    var id = headings.length ? headings[0].id : null;
+    for (var j = 0; j < headings.length; j++) {
+      if (headings[j].getBoundingClientRect().top <= 70) id = headings[j].id;
+    }
+    if (id !== current) {
+      current = id;
+      for (var k = 0; k < links.length; k++) {
+        if (links[k].getAttribute('href') === '#' + id) links[k].classList.add('active');
+        else links[k].classList.remove('active');
+      }
+    }
+  }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+})();
+</script>
+</body>
+</html>
