@@ -1,4 +1,4 @@
-﻿# 全链路 smoke test：注册→审核→发布→匹配→派单→接单→状态流转→结算（阶段三：匹配v2/派单抢单/三方看板）
+﻿# 全链路 smoke test：注册→审核→发布→匹配→派单→接单→状态流转→结算→上线加固（阶段三：匹配v2/派单抢单/三方看板；阶段四：限流/健康/脱敏/审计/分页/恢复上架/孤儿清理）
 # 注意：段 0 会重置数据库并以后端测试派单参数重启后端（保证派单 Top-1 确定性），
 #       请勿在 smoke 运行期间手动操作 dev.db / 3000 端口。
 $ErrorActionPreference = 'Stop'
@@ -71,6 +71,11 @@ Write-Output '=== 0. 环境准备（阶段三：测试派单参数 + 干净数�
 $env:DISPATCH_TOP_N = '1'
 $env:DISPATCH_TIMEOUT_MINUTES = '1'
 $env:DISPATCH_SCAN_SECONDS = '15'
+# 阶段四：限流参数——登录/注册 1h 窗口配额 10（段 17 精确计算），全局 1000/min 防 ~200 请求误触
+$env:THROTTLE_TTL_SECONDS = '60'
+$env:THROTTLE_LIMIT = '1000'
+$env:AUTH_THROTTLE_LIMIT = '10'
+$env:AUTH_THROTTLE_TTL_MS = '3600000'
 $backendDir = Join-Path $PSScriptRoot 'backend'
 # 停止占用 3000 端口的旧后端
 try {
@@ -125,7 +130,7 @@ Write-Output '=== 2. 电工资质审核 ==='
 $profile = PutJson '/users/me/electrician-profile' @{ certNo='EP-2026-0001'; certType='CHARGING_PILE'; certPhoto='http://example.com/cert.jpg'; skills='充电桩维修,急修,故障诊断'; lat=22.543; lng=114.058 } $electrician.accessToken
 Check '电工提交资质档案(PENDING)' ($profile.status -eq 'PENDING')
 
-$pending = GetJson '/admin/electricians/pending' $admin.accessToken
+$pending = (GetJson '/admin/electricians/pending' $admin.accessToken).list
 Check '管理员可见待审核档案' ($pending.Count -ge 1)
 
 $approved = PostJson "/admin/electricians/$($profile.id)/approve" @{} $admin.accessToken
@@ -196,7 +201,7 @@ Write-Output '=== 9. 管理后台 ==='
 $d3 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='下架测试需求'; description='将被下架'; address='深圳市南山区'; lat=22.54; lng=114.06 } $customer.accessToken
 Check '创建待下架需求' ($d3.status -eq 'OPEN')
 
-$adminDemands = GetJson '/admin/demands?status=OPEN' $admin.accessToken
+$adminDemands = (GetJson '/admin/demands?status=OPEN' $admin.accessToken).list
 Check '管理端需求列表含新需求' (($adminDemands | Where-Object { $_.id -eq $d3.id }) -ne $null)
 
 $offlined = PostJson "/admin/demands/$($d3.id)/offline" @{} $admin.accessToken
@@ -205,7 +210,7 @@ Check '下架成功(OFFLINE)' ($offlined.status -eq 'OFFLINE')
 $listAfter = GetJson '/demands?deviceType=CHARGING_PILE' $customer.accessToken
 Check '下架后大厅不再展示' (($listAfter | Where-Object { $_.id -eq $d3.id }) -eq $null)
 
-$adminOrders = GetJson '/admin/orders' $admin.accessToken
+$adminOrders = (GetJson '/admin/orders' $admin.accessToken).list
 Check '管理端工单列表非空' ($adminOrders.Count -ge 1)
 
 $stats = GetJson '/admin/stats' $admin.accessToken
@@ -267,7 +272,7 @@ Check '提现受理后余额归零' ($wallet2.balance -eq 0)
 
 ExpectHttp '余额为零再提现被拒绝 400' 400 { PostJson '/withdrawals/mine' @{ amount=1 } $electrician.accessToken }
 
-$adminWd = GetJson '/admin/withdrawals?status=REQUESTED' $admin.accessToken
+$adminWd = (GetJson '/admin/withdrawals?status=REQUESTED' $admin.accessToken).list
 Check '管理端待审核提现列表含新单' (($adminWd | Where-Object { $_.id -eq $w1.id }) -ne $null)
 
 $wApproved = PostJson "/admin/withdrawals/$($w1.id)/approve" @{} $admin.accessToken
@@ -321,7 +326,7 @@ $phoneO = '136' + (Get-Random -Minimum 10000000 -Maximum 99999999)
 $other = PostJson '/auth/register' @{ phone=$phoneO; password='Passw0rd123'; name='测试无关用户'; role='CUSTOMER' } $null
 ExpectHttp '工单双方之外用户评价被拒绝 403' 403 { PostJson "/orders/$($order.id)/reviews" @{ score=1 } $other.accessToken }
 
-$adminReviews = GetJson '/admin/reviews' $admin.accessToken
+$adminReviews = (GetJson '/admin/reviews' $admin.accessToken).list
 Check '管理端评价列表含新评价' (($adminReviews | Where-Object { $_.id -eq $r1.id }) -ne $null)
 
 # 恶意差评申诉：管理员删除评价后信用分自动重算
@@ -436,6 +441,125 @@ Check '平台看板: GMV=1000/佣金=100' ($stats3.platform.gmv -eq 1000 -and $s
 Check '平台看板: 30分钟响应达成率100%' ($stats3.platform.responseWithin30Rate -eq 100)
 Check '平台看板: 匹配率与耗时指标存在' ($stats3.platform.matchRate -gt 0 -and $stats3.platform.avgAcceptMinutes -ne $null -and $stats3.platform.avgDispatchResponseMinutes -ne $null)
 Check '平台看板: 旧字段兼容' ($stats3.users -ge 5 -and $stats3.orders.total -ge 6)
+
+Write-Output '=== 17. 阶段四：健康检查/限流/脱敏/审计/分页/恢复上架/孤儿清理 ==='
+# A. 健康检查：无 token 可访问
+$health = GetJson '/health' $null
+Check '健康检查: 无 token 可访问且 status=ok' ($health.status -eq 'ok')
+Check '健康检查: 返回版本号与运行时长' ($health.version -ne $null -and $health.uptime -ge 0)
+
+# B. 登录/注册限流：throttler v6 按「控制器方法」分桶（login 与 register 各自计数），配额 10/1h
+#    login 桶已有 1 次（段1 管理员登录）：第 2~10 次错误密码仍 401，第 11 次触发 429
+#    register 桶已有 4 次（段1×2/段13/段15）：再注册 4 次不触发
+ExpectHttp '限流: 错误密码第1次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第2次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第3次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第4次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第5次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第6次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第7次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第8次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 错误密码第9次 401' 401 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+ExpectHttp '限流: 第10次(login桶第11个请求)触发 429' 429 { PostJson '/auth/login' @{ phone='13800000000'; password='WrongPass1' } $null }
+$rB1 = PostJson '/auth/register' @{ phone=('130' + (Get-Random -Minimum 10000000 -Maximum 99999999)); password='Passw0rd123'; name='限流测试用户'; role='CUSTOMER' } $null
+$rB2 = PostJson '/auth/register' @{ phone=('131' + (Get-Random -Minimum 10000000 -Maximum 99999999)); password='Passw0rd123'; name='限流测试用户'; role='CUSTOMER' } $null
+$rB3 = PostJson '/auth/register' @{ phone=('132' + (Get-Random -Minimum 10000000 -Maximum 99999999)); password='Passw0rd123'; name='限流测试用户'; role='CUSTOMER' } $null
+$rB4 = PostJson '/auth/register' @{ phone=('134' + (Get-Random -Minimum 10000000 -Maximum 99999999)); password='Passw0rd123'; name='限流测试用户'; role='CUSTOMER' } $null
+Check '限流: register 桶 4 次新注册不触发' ($rB1.accessToken -ne $null -and $rB2.accessToken -ne $null -and $rB3.accessToken -ne $null -and $rB4.accessToken -ne $null)
+
+# C. 手机号隐私脱敏：大厅/匹配候选脱敏，详情对业务相关方放行，工单双方完整
+$hall17 = GetJson '/demands?deviceType=CHARGING_PILE' $customer.accessToken
+Check '脱敏: 大厅发布人手机号掩码' ($hall17.Count -ge 1 -and $hall17[0].customer.phone -match '^1\d{2}\*{4}\d{4}$')
+$match17 = GetJson "/demands/$($d17.id)/match" $customer.accessToken
+Check '脱敏: 匹配候选手机号全部掩码' ($match17.candidates.Count -ge 1 -and @($match17.candidates | Where-Object { $_.phone -notmatch '^1\d{2}\*{4}\d{4}$' }).Count -eq 0)
+$d16Detail = GetJson "/demands/$($d16.id)" $customer.accessToken
+Check '脱敏: 发布者看详情双方完整号' ($d16Detail.customer.phone -eq $phoneC -and @($d16Detail.orders)[0].electrician.phone -eq $phoneE2)
+$d16E1View = GetJson "/demands/$($d16.id)" $electrician.accessToken
+Check '脱敏: 无关电工看详情双方掩码' ($d16E1View.customer.phone -match '^1\d{2}\*{4}\d{4}$' -and @($d16E1View.orders)[0].electrician.phone -match '^1\d{2}\*{4}\d{4}$')
+$mineE2 = GetJson '/orders/mine' $electrician2.accessToken
+$o16E2 = $mineE2 | Where-Object { $_.demandId -eq $d16.id } | Select-Object -First 1
+Check '脱敏: 电工侧工单含需求方完整号(阶段四修复)' ($o16E2 -ne $null -and $o16E2.demand.customer.phone -eq $phoneC)
+$mineC17 = GetJson '/orders/mine' $customer.accessToken
+$o16C = $mineC17 | Where-Object { $_.demandId -eq $d16.id } | Select-Object -First 1
+Check '脱敏: 需求方侧工单含电工完整号' ($o16C -ne $null -and $o16C.electrician.phone -eq $phoneE2)
+
+# D. 管理操作审计日志（段 2 approve×1、段 9 offline×1、段 12 提现批/驳×2、段 13 删评×1、段 15 approve+催单×2 = 7）
+function ActCount($action) {
+    return @($auditLogs.list | Where-Object { $_.action -eq $action }).Count
+}
+$auditLogs = GetJson '/admin/audit-logs' $admin.accessToken
+Check '审计: 精确总数 7 条' ($auditLogs.total -eq 7 -and @($auditLogs.list).Count -eq 7)
+Check '审计: 含管理员姓名' (@($auditLogs.list)[0].admin.name -eq '平台管理员')
+Check '审计: action 分布精确' (
+    (ActCount 'PROFILE_APPROVE') -eq 2 -and (ActCount 'DEMAND_OFFLINE') -eq 1 -and
+    (ActCount 'WITHDRAWAL_APPROVE') -eq 1 -and (ActCount 'WITHDRAWAL_REJECT') -eq 1 -and
+    (ActCount 'REVIEW_DELETE') -eq 1 -and (ActCount 'DEMAND_FORCE_POOL') -eq 1)
+$auditP1 = GetJson '/admin/audit-logs?pageSize=3' $admin.accessToken
+Check '审计: 分页 pageSize=3 (list=3/total=7)' (@($auditP1.list).Count -eq 3 -and $auditP1.total -eq 7 -and $auditP1.page -eq 1 -and $auditP1.pageSize -eq 3)
+$auditP2 = GetJson '/admin/audit-logs?page=3&pageSize=3' $admin.accessToken
+Check '审计: 第3页仅剩 1 条' (@($auditP2.list).Count -eq 1 -and $auditP2.total -eq 7)
+$auditF1 = GetJson '/admin/audit-logs?action=PROFILE_APPROVE' $admin.accessToken
+Check '审计: 按 action 过滤' ($auditF1.total -eq 2 -and @($auditF1.list | Where-Object { $_.action -ne 'PROFILE_APPROVE' }).Count -eq 0)
+$auditF2 = GetJson "/admin/audit-logs?adminId=$($admin.user.id)" $admin.accessToken
+Check '审计: 按 adminId 过滤' ($auditF2.total -eq 7)
+ExpectHttp '审计: pageSize 超上限 400' 400 { GetJson '/admin/audit-logs?pageSize=999' $admin.accessToken }
+ExpectHttp '审计: page 非法 400' 400 { GetJson '/admin/audit-logs?page=0' $admin.accessToken }
+
+# E. 管理端分页（9 个需求 / 6 个工单 / 2 个提现 / 1 条评价 / 0 待审核）
+$pgDemands = GetJson '/admin/demands?pageSize=3' $admin.accessToken
+Check '分页: 需求 total=9/list=3' ($pgDemands.total -eq 9 -and @($pgDemands.list).Count -eq 3)
+$pgOrders = GetJson '/admin/orders' $admin.accessToken
+Check '分页: 工单 total=6' ($pgOrders.total -eq 6 -and @($pgOrders.list).Count -eq 6)
+$pgWd = GetJson '/admin/withdrawals' $admin.accessToken
+Check '分页: 提现 total=2' ($pgWd.total -eq 2)
+$pgReviews = GetJson '/admin/reviews' $admin.accessToken
+Check '分页: 评价 total=1' ($pgReviews.total -eq 1)
+$pgPending = GetJson '/admin/electricians/pending' $admin.accessToken
+Check '分页: 待审核 total=0' ($pgPending.total -eq 0)
+ExpectHttp '分页: pageSize=0 被拒 400' 400 { GetJson '/admin/demands?pageSize=0' $admin.accessToken }
+
+# F. 需求恢复上架：OFFLINE → OPEN + 直接进抢单池（不重复派单）
+$d18 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='恢复上架测试需求'; description='下架后恢复验证'; address='深圳市南山区科技园'; lat=22.547; lng=114.085 } $customer.accessToken
+Check '恢复: 新需求发布(OPEN)' ($d18.status -eq 'OPEN')
+$off18 = PostJson "/admin/demands/$($d18.id)/offline" @{} $admin.accessToken
+Check '恢复: 下架成功(OFFLINE)' ($off18.status -eq 'OFFLINE')
+$hallF = GetJson '/demands?deviceType=CHARGING_PILE' $customer.accessToken
+Check '恢复: 下架后大厅不可见' (($hallF | Where-Object { $_.id -eq $d18.id }) -eq $null)
+$restored = PostJson "/admin/demands/$($d18.id)/restore" @{} $admin.accessToken
+Check '恢复: 重新上架 OPEN+IN_POOL+openPoolAt' ($restored.status -eq 'OPEN' -and $restored.poolStatus -eq 'IN_POOL' -and $restored.openPoolAt -ne $null)
+$hallF2 = GetJson '/demands?deviceType=CHARGING_PILE' $customer.accessToken
+Check '恢复: 上架后大厅可见' (($hallF2 | Where-Object { $_.id -eq $d18.id }) -ne $null)
+ExpectHttp '恢复: 重复恢复非 OFFLINE 需求 400' 400 { PostJson "/admin/demands/$($d18.id)/restore" @{} $admin.accessToken }
+$o18 = PostJson "/orders/$($d18.id)/accept" @{} $electrician2.accessToken
+Check '恢复: 转池后电工可抢单(ACCEPTED)' ($o18.status -eq 'ACCEPTED')
+
+# G. 孤儿文件清理：清空 uploads 后重传被新需求引用的文件 + 两个孤儿（老/新各一，24h 宽限只删老的）
+$uploadsDir = Join-Path $backendDir 'uploads'
+Remove-Item (Join-Path $uploadsDir '*') -Force -ErrorAction SilentlyContinue
+$upload2 = UploadFile $customer.accessToken
+$d19 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='文件引用测试需求'; description='清理引用验证'; photos=$upload2.url; address='深圳市南山区'; lat=22.547; lng=114.085 } $customer.accessToken
+Check '清理: 新需求引用上传文件' ($d19.photos -eq $upload2.url)
+$orphanOld = Join-Path $uploadsDir 'orphan-old.png'
+[System.IO.File]::WriteAllText($orphanOld, 'old')
+(Get-Item $orphanOld).LastWriteTime = (Get-Date).AddDays(-2)
+$orphanFresh = Join-Path $uploadsDir 'orphan-fresh.png'
+[System.IO.File]::WriteAllText($orphanFresh, 'fresh')
+$clean = PostJson '/admin/uploads/cleanup' @{} $admin.accessToken
+Check '清理: scanned=3/orphans=2' ($clean.scanned -eq 3 -and $clean.orphans -eq 2)
+Check '清理: deleted=1/freedBytes>0/skippedFresh=1' ($clean.deleted -eq 1 -and $clean.freedBytes -gt 0 -and $clean.skippedFresh -eq 1)
+Check '清理: 被引用文件保留' (Test-Path (Join-Path $uploadsDir ($upload2.url -replace '^/uploads/', '')))
+Check '清理: 24h 前孤儿已删除' (-not (Test-Path $orphanOld))
+Check '清理: 新鲜孤儿保留(宽限)' (Test-Path $orphanFresh)
+
+# H. 审计尾账：+下架(d18)/+恢复(d18)/+清理 = 10 条
+$auditTail = GetJson '/admin/audit-logs' $admin.accessToken
+Check '审计尾账: 总数 10 (7+下架+恢复+清理)' ($auditTail.total -eq 10)
+$auditRestore = GetJson '/admin/audit-logs?action=DEMAND_RESTORE' $admin.accessToken
+Check '审计尾账: DEMAND_RESTORE 1 条且指向 d18' ($auditRestore.total -eq 1 -and @($auditRestore.list)[0].targetId -eq $d18.id)
+$auditCleanup = GetJson '/admin/audit-logs?action=UPLOADS_CLEANUP' $admin.accessToken
+Check '审计尾账: UPLOADS_CLEANUP 1 条' ($auditCleanup.total -eq 1)
+$auditOffline = GetJson '/admin/audit-logs?action=DEMAND_OFFLINE' $admin.accessToken
+Check '审计尾账: DEMAND_OFFLINE 2 条(段9+段17F)' ($auditOffline.total -eq 2)
 
 Write-Output ''
 Write-Output "===== 结果: PASS=$pass FAIL=$fail ====="
