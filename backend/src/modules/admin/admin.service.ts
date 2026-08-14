@@ -4,10 +4,19 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { ReviewsService } from '../reviews/reviews.service';
+import { ProcessWithdrawalDto } from '../withdrawals/dto/process-withdrawal.dto';
+import { WithdrawalsService } from '../withdrawals/withdrawals.service';
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+    private readonly withdrawals: WithdrawalsService,
+    private readonly reviews: ReviewsService,
+  ) {}
 
   // 待审核电工资质列表
   async pendingElectricians() {
@@ -23,10 +32,17 @@ export class AdminService {
       where: { id: profileId },
     });
     if (!profile) throw new NotFoundException('资质档案不存在');
-    return this.prisma.electricianProfile.update({
+    const updated = await this.prisma.electricianProfile.update({
       where: { id: profileId },
       data: { status: 'APPROVED', verifiedAt: new Date() },
     });
+    await this.notifications.create({
+      userId: profile.userId,
+      type: 'PROFILE_APPROVED',
+      title: '资质审核通过',
+      content: '您的电工资质已通过平台审核，现在可以接单了。',
+    });
+    return updated;
   }
 
   async reject(profileId: number) {
@@ -34,10 +50,17 @@ export class AdminService {
       where: { id: profileId },
     });
     if (!profile) throw new NotFoundException('资质档案不存在');
-    return this.prisma.electricianProfile.update({
+    const updated = await this.prisma.electricianProfile.update({
       where: { id: profileId },
       data: { status: 'REJECTED' },
     });
+    await this.notifications.create({
+      userId: profile.userId,
+      type: 'PROFILE_REJECTED',
+      title: '资质审核未通过',
+      content: '您的电工资质未通过审核，请检查资质材料后重新提交。',
+    });
+    return updated;
   }
 
   // 需求监管：全状态列表，可按状态筛选
@@ -75,6 +98,38 @@ export class AdminService {
     });
   }
 
+  // 提现监管（阶段二）
+  listWithdrawals(status?: string) {
+    return this.prisma.withdrawal.findMany({
+      where: status ? { status } : {},
+      orderBy: { createdAt: 'desc' },
+      include: {
+        electrician: { select: { id: true, name: true, phone: true } },
+      },
+    });
+  }
+
+  approveWithdrawal(id: number, adminId: number) {
+    return this.withdrawals.approve(id, adminId);
+  }
+
+  rejectWithdrawal(
+    id: number,
+    adminId: number,
+    dto: ProcessWithdrawalDto,
+  ) {
+    return this.withdrawals.reject(id, adminId, dto);
+  }
+
+  // 评价监管：恶意差评申诉（阶段二）
+  listReviews() {
+    return this.reviews.listAll();
+  }
+
+  deleteReview(id: number) {
+    return this.reviews.adminDelete(id);
+  }
+
   // 数据看板：核心统计数字
   async stats() {
     const [
@@ -84,6 +139,8 @@ export class AdminService {
       ordersByStatus,
       pendingProfiles,
       settlementAgg,
+      withdrawalPending,
+      withdrawalPaidAgg,
     ] = await Promise.all([
       this.prisma.user.count(),
       this.prisma.user.count({ where: { role: 'ELECTRICIAN' } }),
@@ -92,6 +149,11 @@ export class AdminService {
       this.prisma.electricianProfile.count({ where: { status: 'PENDING' } }),
       this.prisma.settlement.aggregate({
         _sum: { amount: true, commission: true },
+      }),
+      this.prisma.withdrawal.count({ where: { status: 'REQUESTED' } }),
+      this.prisma.withdrawal.aggregate({
+        where: { status: 'PAID' },
+        _sum: { amount: true },
       }),
     ]);
     const byStatus = (
@@ -114,6 +176,10 @@ export class AdminService {
       settlements: {
         amount: settlementAgg._sum.amount ?? 0,
         commission: settlementAgg._sum.commission ?? 0,
+      },
+      withdrawals: {
+        pending: withdrawalPending,
+        paidTotal: withdrawalPaidAgg._sum.amount ?? 0,
       },
     };
   }

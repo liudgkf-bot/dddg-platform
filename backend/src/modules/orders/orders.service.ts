@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { UpdateStatusDto } from './dto/update-status.dto';
 
 // 工单状态机：
@@ -17,9 +18,22 @@ const VALID_TRANSITIONS: Record<string, string[]> = {
   AWAITING_ACCEPTANCE: ['COMPLETED', 'CANCELLED'],
 };
 
+// 状态中文名（通知文案用）
+const STATUS_LABELS: Record<string, string> = {
+  ACCEPTED: '已接单',
+  ON_SITE: '已上门',
+  REPAIRING: '维修中',
+  AWAITING_ACCEPTANCE: '待验收',
+  COMPLETED: '已完成',
+  CANCELLED: '已取消',
+};
+
 @Injectable()
 export class OrdersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   // 电工接单：校验需求状态、资质审核、技能匹配、防重复接单
   async accept(demandId: number, electricianId: number) {
@@ -54,7 +68,7 @@ export class OrdersService {
     });
     if (existing) throw new BadRequestException('该需求已被接单');
 
-    // 事务：创建工单 + 需求状态置为已接单
+    // 事务：创建工单 + 需求状态置为已接单 + 通知需求方
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: { demandId, electricianId },
@@ -63,6 +77,16 @@ export class OrdersService {
         where: { id: demandId },
         data: { status: 'ACCEPTED' },
       });
+      await this.notifications.create(
+        {
+          userId: demand.customerId,
+          type: 'ORDER_ACCEPTED',
+          title: '有电工接单了',
+          content: `您的需求《${demand.title}》已被接单，电工将尽快与您联系。`,
+          orderId: order.id,
+        },
+        tx,
+      );
       return order;
     });
   }
@@ -93,7 +117,7 @@ export class OrdersService {
       );
     }
 
-    // 完成工单：创建结算单（阶段二接入真实支付）
+    // 完成工单：创建结算单 + 通知双方
     if (dto.status === 'COMPLETED') {
       return this.prisma.$transaction(async (tx) => {
         const updated = await tx.order.update({
@@ -105,6 +129,8 @@ export class OrdersService {
           data: { status: 'COMPLETED' },
         });
         const amount = order.demand.budget ?? 0;
+        // 0 元面议单：无支付环节，创建即已结算（阶段二）
+        const zeroAmount = amount <= 0;
         await tx.settlement.create({
           data: {
             orderId,
@@ -112,15 +138,55 @@ export class OrdersService {
             commissionRate: 0.1,
             commission: Math.round(amount * 0.1 * 100) / 100,
             electricianAmount: Math.round(amount * 0.9 * 100) / 100,
+            ...(zeroAmount ? { status: 'PAID', paidAt: new Date() } : {}),
           },
         });
+        const electricianAmount = Math.round(amount * 0.9 * 100) / 100;
+        await this.notifications.create(
+          {
+            userId: order.demand.customerId,
+            type: 'ORDER_COMPLETED',
+            title: '工单已完成',
+            content: `工单《${order.demand.title}》已完成验收${amount > 0 ? `，请前往钱包支付 ¥${amount.toFixed(2)}` : '。'}`,
+            orderId,
+          },
+          tx,
+        );
+        await this.notifications.create(
+          {
+            userId: order.electricianId,
+            type: 'ORDER_COMPLETED',
+            title: '工单已完成',
+            content: `工单《${order.demand.title}》已完成验收${amount > 0 ? `，客户支付后 ¥${electricianAmount.toFixed(2)} 将进入您的钱包` : '。'}`,
+            orderId,
+          },
+          tx,
+        );
         return updated;
       });
     }
 
-    return this.prisma.order.update({
-      where: { id: orderId },
-      data: { status: dto.status },
+    // 普通流转：更新状态 + 通知对手方
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.update({
+        where: { id: orderId },
+        data: { status: dto.status },
+      });
+      const otherId =
+        userId === order.demand.customerId
+          ? order.electricianId
+          : order.demand.customerId;
+      await this.notifications.create(
+        {
+          userId: otherId,
+          type: 'ORDER_STATUS',
+          title: '工单状态更新',
+          content: `工单《${order.demand.title}》状态已更新为「${STATUS_LABELS[dto.status] ?? dto.status}」。`,
+          orderId,
+        },
+        tx,
+      );
+      return updated;
     });
   }
 

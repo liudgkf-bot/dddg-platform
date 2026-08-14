@@ -25,6 +25,8 @@ model User {
   orders             Order[]
   reviewsGiven       Review[] @relation("ReviewGiver")
   reviewsReceived    Review[] @relation("ReviewReceiver")
+  withdrawals        Withdrawal[]
+  notifications      Notification[]
 }
 
 // 电工资质档案
@@ -81,11 +83,12 @@ model Order {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
-  settlement Settlement?
-  reviews    Review[]
+  settlement    Settlement?
+  reviews       Review[]
+  notifications Notification[]
 }
 
-// 结算单（W1 仅建表，阶段二实现支付）
+// 结算单（阶段二启用支付）
 model Settlement {
   id                Int      @id @default(autoincrement())
   orderId           Int      @unique
@@ -95,7 +98,39 @@ model Settlement {
   commission        Float // 平台佣金
   electricianAmount Float // 电工所得
   status            String   @default("PENDING") // PENDING | PAID
+  paidAt            DateTime? // 支付时间
+  paymentMethod     String? // MOCK | WECHAT | ALIPAY（支付方式）
+  withdrawalId      Int? // 所属提现单（提现受理后挂载）
+  withdrawal        Withdrawal? @relation(fields: [withdrawalId], references: [id])
   createdAt         DateTime @default(now())
+}
+
+// 电工提现单（阶段二）
+model Withdrawal {
+  id             Int          @id @default(autoincrement())
+  electricianId  Int
+  electrician    User         @relation(fields: [electricianId], references: [id])
+  amount         Float // 提现金额
+  status         String       @default("REQUESTED") // REQUESTED | PAID | REJECTED
+  note           String? // 审批备注（驳回原因）
+  processedBy    Int? // 处理人（管理员 id）
+  processedAt    DateTime? // 处理时间
+  createdAt      DateTime     @default(now())
+  settlements    Settlement[]
+}
+
+// 站内通知（阶段二：接单提醒/状态流转/结算提现等）
+model Notification {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id])
+  type      String // ORDER_ACCEPTED | ORDER_STATUS | ORDER_COMPLETED | SETTLEMENT_PAID | WITHDRAWAL_* | REVIEW_* | PROFILE_*
+  title     String
+  content   String
+  orderId   Int? // 关联工单（可选，点击可跳转）
+  order     Order?    @relation(fields: [orderId], references: [id])
+  readAt    DateTime? // 已读时间（null=未读）
+  createdAt DateTime  @default(now())
 }
 
 // 双向评价（W1 仅建表，阶段二实现）
@@ -110,4 +145,6 @@ model Review {
   score      Int // 1-5 分
   comment    String?
   createdAt  DateTime @default(now())
+
+  @@unique([orderId, reviewerId]) // 同一工单同一评价方只能评一次
 }

@@ -1,12 +1,16 @@
 import {
+  Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
   Post,
   Query,
 } from '@nestjs/common';
+import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
+import { ProcessWithdrawalDto } from '../withdrawals/dto/process-withdrawal.dto';
 import { AdminService } from './admin.service';
 
 // 管理后台接口：整个控制器仅 ADMIN 角色可访问
@@ -43,6 +47,38 @@ export class AdminController {
   @Get('orders')
   listOrders() {
     return this.adminService.listOrders();
+  }
+
+  @Get('withdrawals')
+  listWithdrawals(@Query('status') status?: string) {
+    return this.adminService.listWithdrawals(status);
+  }
+
+  @Post('withdrawals/:id/approve')
+  approveWithdrawal(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('sub') adminId: number,
+  ) {
+    return this.adminService.approveWithdrawal(id, adminId);
+  }
+
+  @Post('withdrawals/:id/reject')
+  rejectWithdrawal(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('sub') adminId: number,
+    @Body() dto: ProcessWithdrawalDto,
+  ) {
+    return this.adminService.rejectWithdrawal(id, adminId, dto);
+  }
+
+  @Get('reviews')
+  listReviews() {
+    return this.adminService.listReviews();
+  }
+
+  @Delete('reviews/:id')
+  deleteReview(@Param('id', ParseIntPipe) id: number) {
+    return this.adminService.deleteReview(id);
   }
 
   @Get('stats')

@@ -4,3 +4,4 @@
 # 数据库文件
 *.db
 *.db-journal
+*.db.bak
