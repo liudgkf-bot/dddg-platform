@@ -40,7 +40,7 @@ Order  ── 1:N ── Review    (双方评价挂载在工单上)
 | userId | Int | 唯一外键 → users.id | |
 | certNo | String | | 证书编号（电工证/充电桩安装维护证） |
 | certType | String | | `TRANSFORMER` 变压器 / `CHARGING_PILE` 充电桩 / `BOTH` 双资质 |
-| certPhoto | String? | | 证书照片 URL（W1 预留） |
+| certPhoto | String? | | 证书照片 URL（已启用上传） |
 | skills | String? | | 技能标签，逗号分隔 |
 | lat / lng | Float? | | 电工当前位置（接单时上报） |
 | creditScore | Float | 默认 100 | 信用分（评价体系，阶段二接入） |
@@ -56,12 +56,12 @@ Order  ── 1:N ── Review    (双方评价挂载在工单上)
 | deviceType | String | | `TRANSFORMER` / `CHARGING_PILE` |
 | title | String | | 需求标题 |
 | description | String | | 故障描述 |
-| photos | String? | | 照片 URL 逗号分隔（W1 预留） |
+| photos | String? | | 照片 URL 逗号分隔（已启用上传） |
 | address | String | | 文本地址（人工填写） |
-| lat / lng | Float | | 经纬度（浏览器定位，匹配引擎核心输入） |
+| lat / lng | Float | | 经纬度（浏览器定位/高德地理编码，匹配引擎核心输入） |
 | budget | Float? | | 预算（元），可空=面议 |
 | deadline | DateTime? | | 时效要求 |
-| status | String | 默认 OPEN | `OPEN` → `ACCEPTED` → `COMPLETED`；任意态可 `CANCELLED` |
+| status | String | 默认 OPEN | `OPEN` → `ACCEPTED` → `COMPLETED`；任意态可 `CANCELLED`；管理员下架 → `OFFLINE`（终态） |
 
 ### 2.4 orders — 工单
 

@@ -49,6 +49,7 @@ certType ∈ TRANSFORMER | CHARGING_PILE | BOTH。非电工角色调用返回 40
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
 | POST | /demands | [CUSTOMER] | 发布需求 |
+| PUT | /demands/:id | [CUSTOMER] | 编辑需求（仅发布者本人、仅 OPEN 态，全部字段可选） |
 | GET | /demands | 登录 | 需求大厅（仅 OPEN 状态；`?deviceType=` 筛选） |
 | GET | /demands/:id | 登录 | 详情（含发布人、当前工单） |
 | POST | /demands/:id/cancel | [CUSTOMER] | 撤销（仅发布者本人，仅 OPEN 态） |
@@ -101,8 +102,30 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 | GET | /admin/electricians/pending | [ADMIN] | 待审核电工列表 |
 | POST | /admin/electricians/:id/approve | [ADMIN] | 通过资质（记录 verifiedAt） |
 | POST | /admin/electricians/:id/reject | [ADMIN] | 驳回资质 |
+| GET | /admin/demands | [ADMIN] | 需求监管（全状态；`?status=` 筛选） |
+| POST | /admin/demands/:id/offline | [ADMIN] | 下架需求（仅 OPEN → OFFLINE，大厅不再展示） |
+| GET | /admin/orders | [ADMIN] | 订单监管（全量工单） |
+| GET | /admin/stats | [ADMIN] | 数据看板（用户/电工/需求/工单统计 + 佣金合计） |
 
 管理员 seed 账号：`13800000000 / Admin@123456`（`backend` 下执行 `npm run seed`）。
+
+### 2.6 文件上传 uploads
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | /uploads | 登录 | 上传图片（multipart/form-data，字段名 `file`） |
+
+约束：仅 `image/*`、≤5MB；响应 `{ "url": "/uploads/<uuid>.png" }`（扩展名按 mimetype 映射，规避中文文件名乱码）。
+文件落盘 `backend/uploads/`（git 忽略），经 `/uploads/` 静态路径直接访问（演示环境无鉴权，生产需收敛为私有桶 + 签名 URL）。
+
+### 2.7 LBS 地理编码 lbs
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | /lbs/geocode | 登录 | 高德地址文本 → 经纬度 |
+
+请求 `{ "address": "深圳市南山区科技园" }` → 响应 `{ lat, lng, formattedAddress }`。
+需在 `backend/.env` 配置 `AMAP_KEY`（高德开放平台 **Web服务** 类型 Key，Web端/JS API Key 不可用）；未配置时返回 503，前端提示改用浏览器定位。
 
 ## 3. 错误码约定
 
@@ -113,8 +136,9 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 | 403 | 角色权限不足（如需求方接单、非本人撤销需求） |
 | 404 | 资源不存在 |
 | 409 | 手机号已注册 |
+| 503 | 外部服务不可用（如地理编码未配置 AMAP_KEY） |
 
 ## 4. 联调说明
 
 - 前端经 Vite 代理访问：`http://localhost:5173/api/v1/*` → `http://localhost:3000/api/v1/*`，开发环境无跨域问题
-- 全链路自动化验证脚本：`backend/smoke-test.ps1`（23 项检查点：注册→资质审批→发布→匹配→接单→状态机→结算，可重复运行）
+- 全链路自动化验证脚本：`smoke-test.ps1`（40 项检查点：注册→资质审批→发布→匹配→接单→状态机→结算 + 上传/编辑/管理后台/地理编码，可重复运行）
