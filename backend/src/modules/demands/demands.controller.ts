@@ -5,12 +5,14 @@ import {
   Param,
   ParseIntPipe,
   Post,
+  Put,
   Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../../common/current-user.decorator';
 import { Roles } from '../../common/roles.decorator';
 import { DemandsService } from './demands.service';
 import { CreateDemandDto } from './dto/create-demand.dto';
+import { UpdateDemandDto } from './dto/update-demand.dto';
 
 @Controller('demands')
 export class DemandsController {
@@ -30,6 +32,16 @@ export class DemandsController {
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) {
     return this.demandsService.findOne(id);
+  }
+
+  @Roles('CUSTOMER')
+  @Put(':id')
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('sub') customerId: number,
+    @Body() dto: UpdateDemandDto,
+  ) {
+    return this.demandsService.update(id, customerId, dto);
   }
 
   @Roles('CUSTOMER')

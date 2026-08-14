@@ -1,4 +1,11 @@
-import { Controller, Get, Param, ParseIntPipe, Post } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  ParseIntPipe,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { Roles } from '../../common/roles.decorator';
 import { AdminService } from './admin.service';
 
@@ -21,5 +28,25 @@ export class AdminController {
   @Post('electricians/:id/reject')
   reject(@Param('id', ParseIntPipe) id: number) {
     return this.adminService.reject(id);
+  }
+
+  @Get('demands')
+  listDemands(@Query('status') status?: string) {
+    return this.adminService.listDemands(status);
+  }
+
+  @Post('demands/:id/offline')
+  offlineDemand(@Param('id', ParseIntPipe) id: number) {
+    return this.adminService.offlineDemand(id);
+  }
+
+  @Get('orders')
+  listOrders() {
+    return this.adminService.listOrders();
+  }
+
+  @Get('stats')
+  stats() {
+    return this.adminService.stats();
   }
 }
