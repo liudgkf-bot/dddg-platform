@@ -1,0 +1,113 @@
+// 变压器/充电桩维护撮合平台 - 核心数据模型（W1）
+// 后续迁移 MySQL：仅需修改 datasource provider 与连接串
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 用户（需求方 / 电工 / 管理员）
+model User {
+  id        Int      @id @default(autoincrement())
+  phone     String   @unique
+  password  String // bcrypt 哈希
+  name      String
+  role      String   @default("CUSTOMER") // CUSTOMER | ELECTRICIAN | ADMIN
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  electricianProfile ElectricianProfile?
+  demands            Demand[]
+  orders             Order[]
+  reviewsGiven       Review[] @relation("ReviewGiver")
+  reviewsReceived    Review[] @relation("ReviewReceiver")
+}
+
+// 电工资质档案
+model ElectricianProfile {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @unique
+  user        User      @relation(fields: [userId], references: [id])
+  certNo      String // 证书编号
+  certType    String // TRANSFORMER | CHARGING_PILE | BOTH（可服务设备类型）
+  certPhoto   String? // 证书照片 URL
+  skills      String? // 技能标签（逗号分隔）
+  lat         Float? // 当前纬度（电工定位）
+  lng         Float? // 当前经度
+  creditScore Float     @default(100) // 信用分
+  status      String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  verifiedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// 维护需求
+model Demand {
+  id          Int       @id @default(autoincrement())
+  customerId  Int
+  customer    User      @relation(fields: [customerId], references: [id])
+  deviceType  String // TRANSFORMER | CHARGING_PILE
+  title       String
+  description String
+  photos      String? // 照片 URL（逗号分隔）
+  address     String // 文本地址
+  lat         Float // 纬度
+  lng         Float // 经度
+  budget      Float? // 预算（元）
+  deadline    DateTime? // 时效要求
+  status      String    @default("OPEN") // OPEN | ACCEPTED | COMPLETED | CANCELLED
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  orders Order[]
+}
+
+// 工单（需求-电工 撮合结果）
+model Order {
+  id            Int       @id @default(autoincrement())
+  demandId      Int
+  demand        Demand    @relation(fields: [demandId], references: [id])
+  electricianId Int
+  electrician   User      @relation(fields: [electricianId], references: [id])
+  // 状态机：ACCEPTED → ON_SITE → REPAIRING → AWAITING_ACCEPTANCE → COMPLETED
+  // 任意中间态可 → CANCELLED
+  status        String    @default("ACCEPTED")
+  acceptedAt    DateTime  @default(now())
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  settlement Settlement?
+  reviews    Review[]
+}
+
+// 结算单（W1 仅建表，阶段二实现支付）
+model Settlement {
+  id                Int      @id @default(autoincrement())
+  orderId           Int      @unique
+  order             Order    @relation(fields: [orderId], references: [id])
+  amount            Float // 订单金额
+  commissionRate    Float    @default(0.1) // 平台抽佣比例
+  commission        Float // 平台佣金
+  electricianAmount Float // 电工所得
+  status            String   @default("PENDING") // PENDING | PAID
+  createdAt         DateTime @default(now())
+}
+
+// 双向评价（W1 仅建表，阶段二实现）
+model Review {
+  id         Int      @id @default(autoincrement())
+  orderId    Int
+  order      Order    @relation(fields: [orderId], references: [id])
+  reviewerId Int
+  reviewer   User     @relation("ReviewGiver", fields: [reviewerId], references: [id])
+  revieweeId Int
+  reviewee   User     @relation("ReviewReceiver", fields: [revieweeId], references: [id])
+  score      Int // 1-5 分
+  comment    String?
+  createdAt  DateTime @default(now())
+}

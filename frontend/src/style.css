@@ -1,0 +1,16 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+body {
+  font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: #f7f8fa;
+}
+.page {
+  padding: 12px;
+  padding-bottom: 70px;
+}
+.demand-card {
+  margin-bottom: 10px;
+}
