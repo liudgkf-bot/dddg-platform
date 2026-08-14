@@ -19,6 +19,7 @@ const router = createRouter({
     { path: '/profile', component: () => import('../views/ProfileView.vue') },
     { path: '/messages', component: () => import('../views/MessagesView.vue') },
     { path: '/wallet', component: () => import('../views/WalletView.vue') },
+    { path: '/dashboard', component: () => import('../views/DashboardView.vue') },
     // 管理后台：仅 ADMIN 角色
     {
       path: '/admin',

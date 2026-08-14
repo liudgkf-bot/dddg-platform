@@ -28,6 +28,11 @@
           <van-icon name="balance-o" class="entry-icon" />
         </template>
       </van-cell>
+      <van-cell title="数据中心" label="工单 / 收入 / 信用看板" is-link to="/dashboard">
+        <template #icon>
+          <van-icon name="bar-chart-o" class="entry-icon" />
+        </template>
+      </van-cell>
     </van-cell-group>
 
     <!-- 管理员：管理后台入口 -->

@@ -31,6 +31,8 @@ export interface Demand {
   budget: number | null
   deadline: string | null
   status: string
+  poolStatus?: string // 阶段三：DISPATCHING 派单中 | IN_POOL 抢单池
+  openPoolAt?: string | null
   createdAt: string
   customer?: { id: number; name: string; phone: string }
   orders?: Order[]
@@ -44,6 +46,9 @@ export interface MatchCandidate {
   skills: string | null
   creditScore: number
   distanceKm: number
+  score?: number // 阶段三：综合评分
+  responseMinutes?: number | null // 历史平均响应时长（分钟）
+  recentOrders?: number // 近 14 天接单量
 }
 
 export interface Order {
@@ -94,6 +99,42 @@ export interface AppNotification {
   readAt: string | null
   createdAt: string
 }
+
+// 阶段三：派单记录
+export interface Dispatch {
+  id: number
+  demandId: number
+  electricianId: number
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED'
+  dispatchedAt: string
+  respondedAt: string | null
+  demand?: {
+    id: number
+    title: string
+    deviceType: string
+    address: string
+    budget: number | null
+    deadline: string | null
+    status: string
+    poolStatus: string
+    lat: number
+    lng: number
+  }
+}
+
+// 阶段三：数据中心（按角色）
+export interface CustomerStats {
+  role: 'CUSTOMER'
+  orders: { total: number; inProgress: number; completed: number }
+  paidAmount: number
+}
+export interface ElectricianStats {
+  role: 'ELECTRICIAN'
+  income: { earned: number; balance: number }
+  credit: { creditScore: number; avgRating: number | null }
+  orders: { total: number; completed: number; completionRate: number }
+}
+export type StatsMine = CustomerStats | ElectricianStats
 
 // 阶段二：双向评价
 export interface Review {

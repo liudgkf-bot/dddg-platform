@@ -40,6 +40,13 @@ const cards = computed(() => {
     { label: '平台佣金(元)', value: s.settlements.commission },
     { label: '待审核提现', value: s.withdrawals.pending },
     { label: '已打款金额(元)', value: s.withdrawals.paidTotal },
+    // 阶段三：平台核心指标
+    { label: 'GMV(元)', value: s.platform.gmv },
+    { label: '已收佣金(元)', value: s.platform.commission },
+    { label: '匹配率(%)', value: s.platform.matchRate },
+    { label: '30分钟响应率(%)', value: s.platform.responseWithin30Rate },
+    { label: '平均接单耗时(分)', value: s.platform.avgAcceptMinutes ?? '-' },
+    { label: '派单响应均值(分)', value: s.platform.avgDispatchResponseMinutes ?? '-' },
   ]
 })
 

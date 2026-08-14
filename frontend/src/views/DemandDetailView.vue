@@ -33,16 +33,22 @@
         left-icon="passed"
         :text="`已由 ${activeOrder.electrician?.name ?? '电工'} 接单，当前状态：${statusLabel(activeOrder.status)}`"
       />
+      <!-- 派单中提示 -->
+      <van-notice-bar
+        v-else-if="demand.poolStatus === 'DISPATCHING'"
+        left-icon="clock-o"
+        :text="userStore.isElectrician && dispatched ? '平台已优先派单给您，请尽快响应' : '平台正在优先派单中，超时后进入抢单池'"
+      />
 
       <!-- 智能匹配候选电工 -->
-      <div class="section-title">智能匹配的电工（按距离排序）</div>
+      <div class="section-title">智能匹配的电工（按综合评分排序）</div>
       <van-empty v-if="!loading && candidates.length === 0" description="暂无匹配电工" />
       <van-cell-group inset v-else>
         <van-cell
           v-for="c in candidates"
           :key="c.electricianId"
-          :title="`${c.name} · 信用分 ${c.creditScore}`"
-          :label="`${certLabel(c.certType)} | ${c.skills || '无技能标签'} | ${maskPhone(c.phone)}`"
+          :title="`${c.name} · 信用 ${c.creditScore} · 综合 ${c.score ?? '—'}`"
+          :label="`${certLabel(c.certType)} | ${c.skills || '无技能标签'} | ${maskPhone(c.phone)} | 响应 ${c.responseMinutes == null ? '—' : c.responseMinutes + '分钟'} | 近14天 ${c.recentOrders ?? 0} 单`"
         >
           <template #value>
             <van-tag type="success">{{ c.distanceKm }} km</van-tag>
@@ -63,8 +69,9 @@
         >
           编辑需求
         </van-button>
+        <!-- 派单中：仅被派单电工可接；进抢单池后人人可接 -->
         <van-button
-          v-if="userStore.isElectrician && demand.status === 'OPEN'"
+          v-if="userStore.isElectrician && demand.status === 'OPEN' && (demand.poolStatus !== 'DISPATCHING' || dispatched)"
           round
           block
           type="primary"
@@ -72,6 +79,16 @@
           @click="acceptOrder"
         >
           立即接单
+        </van-button>
+        <van-button
+          v-else-if="userStore.isElectrician && demand.status === 'OPEN'"
+          round
+          block
+          type="primary"
+          plain
+          disabled
+        >
+          派单中，仅被派单电工可接
         </van-button>
         <van-button
           v-else-if="userStore.isCustomer && demand.status === 'OPEN'"
@@ -104,7 +121,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { showImagePreview, showToast } from 'vant'
-import { demandsApi, ordersApi } from '../api'
+import { demandsApi, dispatchesApi, ordersApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type { Demand, MatchCandidate, Order } from '../types'
 
@@ -117,6 +134,8 @@ const candidates = ref<MatchCandidate[]>([])
 const activeOrder = ref<Order | null>(null)
 const loading = ref(true)
 const acting = ref(false)
+// 当前电工是否被派单到该需求（派单中仅被派单者可接）
+const dispatched = ref(false)
 
 const STATUS_LABELS: Record<string, string> = {
   OPEN: '待接单',
@@ -165,6 +184,14 @@ async function loadData() {
     activeOrder.value = d.orders?.find((o: Order) => o.status !== 'CANCELLED') ?? null
     const match = await demandsApi.match(demandId)
     candidates.value = match.candidates
+    if (userStore.isElectrician) {
+      try {
+        const mine = await dispatchesApi.mine()
+        dispatched.value = mine.some((x) => x.demandId === demandId)
+      } catch {
+        dispatched.value = false
+      }
+    }
   } finally {
     loading.value = false
   }

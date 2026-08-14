@@ -1,5 +1,12 @@
 import http from './http'
-import type { AppNotification, Review, Settlement, Withdrawal } from '../types'
+import type {
+  AppNotification,
+  Dispatch,
+  Review,
+  Settlement,
+  StatsMine,
+  Withdrawal,
+} from '../types'
 
 export const authApi = {
   register: (data: { phone: string; password: string; name: string; role: string }): Promise<any> =>
@@ -71,6 +78,8 @@ export const adminApi = {
     http.post(`/admin/withdrawals/${id}/reject`, note ? { note } : {}),
   listReviews: (): Promise<Review[]> => http.get('/admin/reviews'),
   deleteReview: (id: number): Promise<any> => http.delete(`/admin/reviews/${id}`),
+  forcePool: (id: number): Promise<any> =>
+    http.post(`/admin/demands/${id}/force-pool`),
 }
 
 // 阶段二：支付结算
@@ -101,4 +110,15 @@ export const notificationsApi = {
     http.get('/notifications'),
   readAll: (): Promise<any> => http.post('/notifications/read-all'),
   read: (id: number): Promise<any> => http.post(`/notifications/${id}/read`),
+}
+
+// 阶段三：派单（接单统一走 ordersApi.accept）
+export const dispatchesApi = {
+  mine: (): Promise<Dispatch[]> => http.get('/dispatches/mine'),
+  reject: (id: number): Promise<any> => http.post(`/dispatches/${id}/reject`),
+}
+
+// 阶段三：数据中心（按角色）
+export const statsApi = {
+  mine: (): Promise<StatsMine> => http.get('/stats/mine'),
 }
