@@ -198,7 +198,11 @@ export class OrdersService {
     if (user.role === 'ELECTRICIAN') {
       return this.prisma.order.findMany({
         where: { electricianId: userId },
-        include: { demand: true },
+        include: {
+          demand: {
+            include: { customer: { select: { id: true, name: true } } },
+          },
+        },
         orderBy: { createdAt: 'desc' },
       });
     }

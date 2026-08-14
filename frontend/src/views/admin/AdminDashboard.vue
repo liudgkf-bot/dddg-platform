@@ -38,6 +38,8 @@ const cards = computed(() => {
     { label: '已完成工单', value: s.orders.completed },
     { label: '成交金额(元)', value: s.settlements.amount },
     { label: '平台佣金(元)', value: s.settlements.commission },
+    { label: '待审核提现', value: s.withdrawals.pending },
+    { label: '已打款金额(元)', value: s.withdrawals.paidTotal },
   ]
 })
 

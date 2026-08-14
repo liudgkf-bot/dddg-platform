@@ -13,12 +13,49 @@
           <van-tag :type="statusTagType(o.status)">{{ statusLabel(o.status) }}</van-tag>
         </template>
       </van-cell>
-      <div class="order-actions" v-if="nextAction(o.status)">
-        <van-button size="small" type="primary" round :loading="actingId === o.id" @click="doNext(o)">
+      <div class="order-actions" v-if="o.status === 'COMPLETED' || nextAction(o.status)">
+        <van-button
+          v-if="o.status === 'COMPLETED' && !reviewedMap[o.id]"
+          size="small"
+          type="warning"
+          plain
+          round
+          @click="openReview(o)"
+        >
+          去评价
+        </van-button>
+        <van-button
+          v-if="nextAction(o.status)"
+          size="small"
+          type="primary"
+          round
+          :loading="actingId === o.id"
+          @click="doNext(o)"
+        >
           {{ nextAction(o.status) }}
         </van-button>
       </div>
     </van-cell-group>
+
+    <!-- 评价弹窗（inline 表单：评分 + 评语） -->
+    <van-dialog
+      v-model:show="showReview"
+      :title="`评价：${reviewTargetName}`"
+      show-cancel-button
+      :before-close="beforeReviewClose"
+    >
+      <div class="review-body">
+        <van-rate v-model="reviewScore" :count="5" size="28" />
+        <van-field
+          v-model="reviewComment"
+          type="textarea"
+          rows="2"
+          maxlength="500"
+          placeholder="说说本次服务体验（选填）"
+          show-word-limit
+        />
+      </div>
+    </van-dialog>
 
     <div style="text-align: center; margin-top: 12px" v-if="loading">
       <van-loading size="20">加载中...</van-loading>
@@ -27,9 +64,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { showToast } from 'vant'
-import { ordersApi } from '../api'
+import { ordersApi, reviewsApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type { Order } from '../types'
 
@@ -37,6 +74,15 @@ const userStore = useUserStore()
 const orders = ref<Order[]>([])
 const loading = ref(false)
 const actingId = ref<number | null>(null)
+// 已评价标记：该工单当前用户是否已评（已评则隐藏「去评价」）
+const reviewedMap = reactive<Record<number, boolean>>({})
+// 评价弹窗状态
+const showReview = ref(false)
+const reviewOrderId = ref<number | null>(null)
+const reviewTargetName = ref('')
+const reviewScore = ref(5)
+const reviewComment = ref('')
+const reviewConfirming = ref(false)
 
 const STATUS_LABELS: Record<string, string> = {
   ACCEPTED: '已接单',
@@ -81,8 +127,52 @@ async function loadOrders() {
   loading.value = true
   try {
     orders.value = await ordersApi.mine()
+    // 已完成工单：拉取评价，标记当前用户是否已评
+    const userId = userStore.user?.id
+    await Promise.all(
+      orders.value
+        .filter((o) => o.status === 'COMPLETED')
+        .map(async (o) => {
+          const reviews = await reviewsApi.list(o.id)
+          if (reviews.some((r) => r.reviewerId === userId)) {
+            reviewedMap[o.id] = true
+          }
+        }),
+    )
   } finally {
     loading.value = false
+  }
+}
+
+function openReview(o: Order) {
+  reviewOrderId.value = o.id
+  // 评价对象名字（不含角色前缀）
+  reviewTargetName.value = userStore.isElectrician
+    ? o.demand?.customer?.name ?? '需求方'
+    : o.electrician?.name ?? '电工'
+  reviewScore.value = 5
+  reviewComment.value = ''
+  showReview.value = true
+}
+
+// 评价确认：提交成功才关闭弹窗
+async function beforeReviewClose(action: string): Promise<boolean> {
+  if (action !== 'confirm' || reviewConfirming.value) return true
+  if (!reviewOrderId.value) return false
+  reviewConfirming.value = true
+  try {
+    await reviewsApi.create(reviewOrderId.value, {
+      score: reviewScore.value,
+      comment: reviewComment.value.trim() || undefined,
+    })
+    showToast('评价成功')
+    loadOrders()
+    return true
+  } catch (e: any) {
+    showToast(e.response?.data?.message || '评价失败')
+    return false
+  } finally {
+    reviewConfirming.value = false
   }
 }
 
@@ -111,5 +201,14 @@ onMounted(loadOrders)
 .order-actions {
   padding: 8px 16px 12px;
   text-align: right;
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.review-body {
+  padding: 16px;
+}
+.review-body .van-field {
+  margin-top: 12px;
 }
 </style>

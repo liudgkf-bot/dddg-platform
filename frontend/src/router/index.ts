@@ -17,6 +17,8 @@ const router = createRouter({
     },
     { path: '/orders', component: () => import('../views/OrdersView.vue') },
     { path: '/profile', component: () => import('../views/ProfileView.vue') },
+    { path: '/messages', component: () => import('../views/MessagesView.vue') },
+    { path: '/wallet', component: () => import('../views/WalletView.vue') },
     // 管理后台：仅 ADMIN 角色
     {
       path: '/admin',
@@ -27,6 +29,8 @@ const router = createRouter({
         { path: 'audit', component: () => import('../views/admin/AdminAudit.vue') },
         { path: 'demands', component: () => import('../views/admin/AdminDemands.vue') },
         { path: 'orders', component: () => import('../views/admin/AdminOrders.vue') },
+        { path: 'withdrawals', component: () => import('../views/admin/AdminWithdrawals.vue') },
+        { path: 'reviews', component: () => import('../views/admin/AdminReviews.vue') },
         { path: 'dashboard', component: () => import('../views/admin/AdminDashboard.vue') },
       ],
     },

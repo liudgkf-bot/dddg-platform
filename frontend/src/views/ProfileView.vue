@@ -13,6 +13,23 @@
       </van-cell>
     </van-cell-group>
 
+    <!-- 消息通知 / 钱包（阶段二） -->
+    <van-cell-group v-if="!userStore.isAdmin" inset class="quick-entry">
+      <van-cell title="消息通知" is-link to="/messages">
+        <template #icon>
+          <van-icon name="chat-o" class="entry-icon" />
+        </template>
+        <template #value>
+          <van-badge v-if="unreadCount > 0" :content="unreadCount" max="99" />
+        </template>
+      </van-cell>
+      <van-cell title="我的钱包" label="账单支付 / 提现" is-link to="/wallet">
+        <template #icon>
+          <van-icon name="balance-o" class="entry-icon" />
+        </template>
+      </van-cell>
+    </van-cell-group>
+
     <!-- 管理员：管理后台入口 -->
     <van-cell-group v-if="userStore.isAdmin" inset class="admin-entry">
       <van-cell title="管理后台" label="资质审核 / 需求监管 / 数据看板" is-link to="/admin" />
@@ -83,7 +100,7 @@ import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
 import type { UploaderFileListItem } from 'vant'
-import { uploadsApi, usersApi } from '../api'
+import { notificationsApi, uploadsApi, usersApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type { ElectricianProfile } from '../types'
 
@@ -93,6 +110,7 @@ const profile = ref<ElectricianProfile | null>(null)
 const saving = ref(false)
 const locating = ref(false)
 const certPhotoList = ref<UploaderFileListItem[]>([])
+const unreadCount = ref(0)
 
 const profileForm = reactive({
   certNo: '',
@@ -200,8 +218,15 @@ function logout() {
   router.push('/login')
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (userStore.isElectrician) loadProfile()
+  // 未读通知数（个人中心入口角标）
+  try {
+    const res = await notificationsApi.mine()
+    unreadCount.value = res.unread
+  } catch {
+    // 忽略：角标非关键路径
+  }
 })
 </script>
 
@@ -218,6 +243,13 @@ onMounted(() => {
 }
 .admin-entry {
   margin-bottom: 16px;
+}
+.quick-entry {
+  margin-bottom: 16px;
+}
+.entry-icon {
+  margin-right: 8px;
+  font-size: 20px;
 }
 .section-title {
   font-size: 14px;

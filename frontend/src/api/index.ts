@@ -1,4 +1,5 @@
 import http from './http'
+import type { AppNotification, Review, Settlement, Withdrawal } from '../types'
 
 export const authApi = {
   register: (data: { phone: string; password: string; name: string; role: string }): Promise<any> =>
@@ -62,4 +63,42 @@ export const adminApi = {
     http.post(`/admin/demands/${id}/offline`),
   listOrders: (): Promise<any[]> => http.get('/admin/orders'),
   stats: (): Promise<any> => http.get('/admin/stats'),
+  listWithdrawals: (status?: string): Promise<Withdrawal[]> =>
+    http.get('/admin/withdrawals', { params: status ? { status } : {} }),
+  approveWithdrawal: (id: number): Promise<any> =>
+    http.post(`/admin/withdrawals/${id}/approve`),
+  rejectWithdrawal: (id: number, note?: string): Promise<any> =>
+    http.post(`/admin/withdrawals/${id}/reject`, note ? { note } : {}),
+  listReviews: (): Promise<Review[]> => http.get('/admin/reviews'),
+  deleteReview: (id: number): Promise<any> => http.delete(`/admin/reviews/${id}`),
+}
+
+// 阶段二：支付结算
+export const settlementsApi = {
+  mine: (): Promise<Settlement[]> => http.get('/settlements/mine'),
+  pay: (id: number): Promise<any> => http.post(`/settlements/${id}/pay`),
+}
+
+// 阶段二：提现
+export const withdrawalsApi = {
+  mine: (): Promise<{ balance: number; list: Withdrawal[] }> =>
+    http.get('/withdrawals/mine'),
+  request: (amount?: number): Promise<any> =>
+    http.post('/withdrawals/mine', amount ? { amount } : {}),
+}
+
+// 阶段二：双向评价
+export const reviewsApi = {
+  list: (orderId: number): Promise<Review[]> =>
+    http.get(`/orders/${orderId}/reviews`),
+  create: (orderId: number, data: { score: number; comment?: string }): Promise<any> =>
+    http.post(`/orders/${orderId}/reviews`, data),
+}
+
+// 阶段二：站内通知
+export const notificationsApi = {
+  mine: (): Promise<{ list: AppNotification[]; unread: number }> =>
+    http.get('/notifications'),
+  readAll: (): Promise<any> => http.post('/notifications/read-all'),
+  read: (id: number): Promise<any> => http.post(`/notifications/${id}/read`),
 }
