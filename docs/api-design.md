@@ -1,6 +1,6 @@
-# API 接口设计文档（阶段二）
+# API 接口设计文档（阶段三）
 
-> 版本：v2.0 ｜ 更新日期：2026-08-14
+> 版本：v3.0 ｜ 更新日期：2026-08-14
 > 全局前缀：`/api/v1` ｜ 认证方式：JWT Bearer（`Authorization: Bearer <token>`，有效期 7 天）
 > 除标注 `[公开]` 外均需登录；`[角色]` 标注的接口由 RolesGuard 限制角色，越权返回 403
 
@@ -48,12 +48,12 @@ certType ∈ TRANSFORMER | CHARGING_PILE | BOTH。非电工角色调用返回 40
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
-| POST | /demands | [CUSTOMER] | 发布需求 |
+| POST | /demands | [CUSTOMER] | 发布需求（自动匹配并派单 Top-N，见 2.4） |
 | PUT | /demands/:id | [CUSTOMER] | 编辑需求（仅发布者本人、仅 OPEN 态，全部字段可选） |
-| GET | /demands | 登录 | 需求大厅（仅 OPEN 状态；`?deviceType=` 筛选） |
-| GET | /demands/:id | 登录 | 详情（含发布人、当前工单） |
-| POST | /demands/:id/cancel | [CUSTOMER] | 撤销（仅发布者本人，仅 OPEN 态） |
-| GET | /demands/:id/match | 登录 | 智能匹配候选电工 |
+| GET | /demands | 登录 | 需求大厅（仅 OPEN 状态；`?deviceType=` 筛选；含派单状态） |
+| GET | /demands/:id | 登录 | 详情（含发布人、当前工单；触发派单懒过期检查） |
+| POST | /demands/:id/cancel | [CUSTOMER] | 撤销（仅发布者本人，仅 OPEN 态；同步失效 PENDING 派单） |
+| GET | /demands/:id/match | 登录 | 智能匹配候选电工（v2 多因子） |
 
 **POST /demands**
 ```json
@@ -67,23 +67,61 @@ certType ∈ TRANSFORMER | CHARGING_PILE | BOTH。非电工角色调用返回 40
 }
 ```
 budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
+创建后需求进入派单流程（阶段三）：匹配 Top-N 电工并建立派单，`poolStatus=DISPATCHING`；
+无候选电工时直接进抢单池（`IN_POOL`）。
+
+**需求对象新增字段（阶段三）**：
+- `poolStatus`：`DISPATCHING` 派单中（仅被派单电工可接）/ `IN_POOL` 抢单池（人人可接）
+- `openPoolAt`：转入抢单池时间（DISPATCHING 时为 null）
 
 **GET /demands/:id/match** 响应：
 ```json
 {
   "demandId": 1,
+  "deviceType": "CHARGING_PILE",
+  "address": "杭州市西湖区XX园区",
+  "poolStatus": "DISPATCHING",
+  "candidateCount": 3,
   "candidates": [
     {
       "electricianId": 7, "name": "张师傅", "phone": "139****5678",
       "certType": "CHARGING_PILE", "skills": "充电桩维修,急修",
-      "creditScore": 100, "distanceKm": 2.83
+      "creditScore": 100, "distanceKm": 2.83,
+      "score": 88.75, "responseMinutes": 12.5, "recentOrders": 2
     }
   ]
 }
 ```
-匹配规则（v1）：证书类型覆盖设备类型（TRANSFORMER 需求匹配 TRANSFORMER/BOTH 电工，充电桩同理）→ 档案已 APPROVED 且已上报位置 → Haversine 距离排序（同距离按信用分降序）→ 最多 20 条。
+匹配规则（v2，阶段三）：
+1. 技能过滤：证书类型覆盖设备类型（TRANSFORMER 需求匹配 TRANSFORMER/BOTH 电工，充电桩同理）+ 档案已 APPROVED
+2. 仅已有位置的电工参与；按 Haversine 距离计算 `distanceKm`
+3. 多因子加权综合分（env 权重自动归一化）：
 
-### 2.4 工单 orders
+```
+score = w1×距离分 + w2×信用分 + w3×响应速度分 + w4×负载均衡分
+  距离分：≤5km=100 / ≤10km=70 / ≤20km=40 / 否则 0
+  信用分：评价体系信用分原值（0-100）
+  响应速度分：历史工单 (acceptedAt − 需求发布时间) 均值分钟，clamp(100−均值, 0, 100)；无历史默认按 30 分钟计
+  负载分：近 14 天活跃工单数 n → max(0, 100 − n×20)
+  默认权重：w1=0.35 / w2=0.25 / w3=0.2 / w4=0.2（MATCH_W_DISTANCE/CREDIT/RESPONSE/LOAD）
+```
+4. 按综合分降序（同分按距离近、信用高排序），最多 20 条
+
+### 2.4 派单 dispatches（阶段三新增）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | /dispatches/mine | [ELECTRICIAN] | 我的待响应派单（PENDING，含需求摘要） |
+| POST | /dispatches/:id/reject | [ELECTRICIAN] | 拒绝派单（仅本人 PENDING → REJECTED） |
+
+**派单-抢单混合策略**：
+1. 需求发布时匹配 Top-N（env `DISPATCH_TOP_N`，默认 3）建 PENDING 派单，通知被派电工（`DEMAND_DISPATCHED`）；此阶段需求 `poolStatus=DISPATCHING`
+2. 被派电工接单 → 需求 ACCEPTED，本派单 ACCEPTED、同需求其余 PENDING 全部 EXPIRED
+3. 被派电工拒绝（或超时）→ 派单 REJECTED/EXPIRED
+4. 超时（env `DISPATCH_TIMEOUT_MINUTES`，默认 30 分钟）转抢单池：全部 PENDING → EXPIRED、需求 `IN_POOL` + `openPoolAt`、通知其余候选（Top-10 减已派单者，`DEMAND_IN_POOL`）
+5. 转池三重机制：**懒过期**（查看需求时触发，主）+ **定时清扫**（后台扫描，env `DISPATCH_SCAN_SECONDS`，兜底）+ **管理员催单**（见 2.7 force-pool）
+
+### 2.5 工单 orders
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -91,11 +129,43 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 | POST | /orders/:id/status | 工单双方 | 状态流转（体：`{ "status": "ON_SITE" }`） |
 | GET | /orders/mine | 登录 | 我的工单（需求方=我发布的；电工=我接的） |
 
-**接单校验**（任一不满足返回 400）：需求 OPEN、非本人发布、档案 APPROVED、证书类型匹配、该电工在该需求上无未取消工单。接单在事务中完成：创建订单 + 需求置为 ACCEPTED。
+**接单校验**（任一不满足返回 400）：需求 OPEN、非本人发布、档案 APPROVED、证书类型匹配、该电工在该需求上无未取消工单。
+接单在事务中完成：创建订单 + 需求置为 ACCEPTED + 收尾派单状态（见 2.4）。
+**派单阶段（DISPATCHING）额外限制（阶段三）**：仅被派单且派单仍 PENDING 的电工可接，否则 400「需求派单中，仅被派单电工可接」；
+**抢单池阶段（IN_POOL）**：任意匹配电工可接（v1 行为）。
+需求状态守卫用条件更新实现：事务内 `updateMany(where: { id, status: OPEN })` 影响行数为 0 即抛 400（并发安全）。
 
 **状态机**：`ACCEPTED → ON_SITE → REPAIRING → AWAITING_ACCEPTANCE → COMPLETED`，任意中间态 → CANCELLED。非法流转 400。到达 COMPLETED 时自动生成结算单（金额取需求预算，佣金 10%）。
 
-### 2.5 管理后台 admin
+### 2.6 数据看板 stats（阶段三新增）
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | /stats/mine | 登录 | 我的数据中心（按角色返回需求方/电工口径） |
+
+**需求方**响应：
+```json
+{
+  "role": "CUSTOMER",
+  "orders": { "total": 6, "inProgress": 2, "completed": 3 },
+  "paidAmount": 1000
+}
+```
+`paidAmount` = Σ 已支付结算单金额。
+
+**电工**响应：
+```json
+{
+  "role": "ELECTRICIAN",
+  "income": { "earned": 900, "balance": 450 },
+  "credit": { "creditScore": 100, "avgRating": 4.5 },
+  "orders": { "total": 5, "completed": 3, "completionRate": 60 }
+}
+```
+`earned` = Σ 已支付 `electricianAmount`；`balance` = 可提现余额（与钱包同口径）；
+`completionRate` = 已完成 ÷ 总接单（百分比，1 位小数）；`avgRating` 无评价时为 null。
+
+### 2.7 管理后台 admin
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -103,18 +173,43 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 | POST | /admin/electricians/:id/approve | [ADMIN] | 通过资质（记录 verifiedAt，通知电工） |
 | POST | /admin/electricians/:id/reject | [ADMIN] | 驳回资质（通知电工） |
 | GET | /admin/demands | [ADMIN] | 需求监管（全状态；`?status=` 筛选） |
-| POST | /admin/demands/:id/offline | [ADMIN] | 下架需求（仅 OPEN → OFFLINE，大厅不再展示） |
+| POST | /admin/demands/:id/offline | [ADMIN] | 下架需求（仅 OPEN → OFFLINE，大厅不再展示；同步失效 PENDING 派单） |
+| POST | /admin/demands/:id/force-pool | [ADMIN] | 催单转池（阶段三：OPEN+DISPATCHING → 立即转抢单池） |
 | GET | /admin/orders | [ADMIN] | 订单监管（全量工单） |
 | GET | /admin/withdrawals | [ADMIN] | 提现监管（`?status=REQUESTED\|PAID\|REJECTED` 筛选） |
 | POST | /admin/withdrawals/:id/approve | [ADMIN] | 提现通过打款（挂载结算单） |
 | POST | /admin/withdrawals/:id/reject | [ADMIN] | 提现驳回（体：`{ "note": "原因" }` 选填，余额自动释放） |
 | GET | /admin/reviews | [ADMIN] | 评价监管（全量，恶意差评申诉入口） |
 | DELETE | /admin/reviews/:id | [ADMIN] | 删除评价并重算被评价方信用分 |
-| GET | /admin/stats | [ADMIN] | 数据看板（用户/电工/需求/工单/佣金/提现统计） |
+| GET | /admin/stats | [ADMIN] | 数据看板（原字段 + 平台核心指标） |
+
+**GET /admin/stats** 响应（阶段三扩展，原字段全保留）：
+```json
+{
+  "users": 5, "electricians": 2, "pendingProfiles": 0,
+  "demands": { "total": 9, "open": 3, "completed": 3 },
+  "orders": { "total": 6, "completed": 3 },
+  "settlements": { "amount": 1000, "commission": 100 },
+  "withdrawals": { "pending": 1, "paidTotal": 450 },
+  "platform": {
+    "gmv": 1000,
+    "commission": 100,
+    "matchRate": 75,
+    "responseWithin30Rate": 66.7,
+    "avgAcceptMinutes": 18.2,
+    "avgDispatchResponseMinutes": 2.5
+  }
+}
+```
+平台核心指标口径（阶段三里程碑）：
+- `gmv` = Σ 已支付结算单金额；`commission` = Σ 已支付平台佣金
+- `matchRate` = 有工单的需求数 ÷ 活跃需求数（非 CANCELLED/OFFLINE，百分比）
+- `responseWithin30Rate` = (接单时间 − 需求发布时间) ≤ 30 分钟的工单占比（百分比）
+- `avgAcceptMinutes` = (接单时间 − 需求发布时间) 均值；`avgDispatchResponseMinutes` = (接单时间 − 派单时间) 均值（无派单数据时两者为 null）
 
 管理员 seed 账号：`13800000000 / Admin@123456`（`backend` 下执行 `npm run seed`）。
 
-### 2.6 文件上传 uploads
+### 2.8 文件上传 uploads
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -123,7 +218,7 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 约束：仅 `image/*`、≤5MB；响应 `{ "url": "/uploads/<uuid>.png" }`（扩展名按 mimetype 映射，规避中文文件名乱码）。
 文件落盘 `backend/uploads/`（git 忽略），经 `/uploads/` 静态路径直接访问（演示环境无鉴权，生产需收敛为私有桶 + 签名 URL）。
 
-### 2.7 LBS 地理编码 lbs
+### 2.9 LBS 地理编码 lbs
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -132,7 +227,7 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 请求 `{ "address": "深圳市南山区科技园" }` → 响应 `{ lat, lng, formattedAddress }`。
 需在 `backend/.env` 配置 `AMAP_KEY`（高德开放平台 **Web服务** 类型 Key，Web端/JS API Key 不可用）；未配置时返回 503，前端提示改用浏览器定位。
 
-### 2.8 结算支付 settlements（阶段二）
+### 2.10 结算支付 settlements（阶段二）
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -142,7 +237,7 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 支付调用 `PaymentProvider` 接口，当前 Mock 实现（paymentMethod=MOCK，无真实扣款）。
 0 元面议单在工单完成时直接置 PAID（无支付环节）。支付成功后通知电工到账。
 
-### 2.9 提现 withdrawals（阶段二）
+### 2.11 提现 withdrawals（阶段二）
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -152,7 +247,7 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 余额公式：Σ 已支付未挂提现单所得 − Σ 待审核提现金额；超额申请 400。
 防超提：进程内互斥队列 + 事务内重校验余额。审核由管理端 approve/reject 完成。
 
-### 2.10 评价 reviews（阶段二）
+### 2.12 评价 reviews（阶段二）
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -162,7 +257,7 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 校验：仅 COMPLETED 工单、仅双方可评、同一人同一工单仅一次（重复 400）、无关用户 403。
 创建/删除评价与信用分重算同事务（信用分 = 平均分 × 20，无评价 = 100）。
 
-### 2.11 站内通知 notifications（阶段二）
+### 2.13 站内通知 notifications（阶段二）
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
@@ -170,15 +265,15 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 | POST | /notifications/read-all | 登录 | 全部标记已读 |
 | POST | /notifications/:id/read | 登录 | 单条标记已读 |
 
-通知由业务事件同事务写入：接单（ORDER_ACCEPTED）、状态流转（ORDER_STATUS）、完成（ORDER_COMPLETED）、结算到账（SETTLEMENT_PAID）、提现（WITHDRAWAL_*）、评价（REVIEW_RECEIVED）、资质审核（PROFILE_*）。
+通知由业务事件同事务写入：接单（ORDER_ACCEPTED）、状态流转（ORDER_STATUS）、完成（ORDER_COMPLETED）、结算到账（SETTLEMENT_PAID）、提现（WITHDRAWAL_*）、评价（REVIEW_RECEIVED）、资质审核（PROFILE_*）、派单（DEMAND_DISPATCHED，阶段三）、转池（DEMAND_IN_POOL，阶段三）。
 
 ## 3. 错误码约定
 
 | HTTP | 场景 |
 |---|---|
-| 400 | 参数校验失败 / 状态机非法流转 / 接单前置条件不满足 |
+| 400 | 参数校验失败 / 状态机非法流转 / 接单前置条件不满足（含「派单中仅被派单电工可接」）/ 派单已处理 |
 | 401 | 未登录 / token 失效（前端拦截器自动跳登录页） |
-| 403 | 角色权限不足（如需求方接单、非本人撤销需求） |
+| 403 | 角色权限不足（如需求方接单、非本人撤销需求、处理他人派单） |
 | 404 | 资源不存在 |
 | 409 | 手机号已注册 |
 | 503 | 外部服务不可用（如地理编码未配置 AMAP_KEY） |
@@ -186,4 +281,4 @@ budget / deadline 选填；lat/lng 必填（前端浏览器定位获取）。
 ## 4. 联调说明
 
 - 前端经 Vite 代理访问：`http://localhost:5173/api/v1/*` → `http://localhost:3000/api/v1/*`，开发环境无跨域问题
-- 全链路自动化验证脚本：`smoke-test.ps1`（73 项检查点：注册→资质审批→发布→匹配→接单→状态机→结算 + 上传/编辑/管理后台/地理编码 + 支付/提现/评价信用分/通知，可重复运行）
+- 全链路自动化验证脚本：`smoke-test.ps1`（102 项检查点：注册→资质审批→发布→匹配 v2→派单→接单→状态机→结算 + 上传/编辑/管理后台/地理编码 + 支付/提现/评价信用分/通知 + 派单抢单/超时转池/三方看板，可重复运行；**运行会重置数据库**并以测试派单参数启动后端，见 README）

@@ -1,4 +1,6 @@
-﻿# 全链路 smoke test：注册→审核→发布→匹配→接单→状态流转→结算（阶段二：支付/提现/评价/通知）
+﻿# 全链路 smoke test：注册→审核→发布→匹配→派单→接单→状态流转→结算（阶段三：匹配v2/派单抢单/三方看板）
+# 注意：段 0 会重置数据库并以后端测试派单参数重启后端（保证派单 Top-1 确定性），
+#       请勿在 smoke 运行期间手动操作 dev.db / 3000 端口。
 $ErrorActionPreference = 'Stop'
 $base = 'http://localhost:3000/api/v1'
 $pass = 0; $fail = 0
@@ -63,6 +65,44 @@ function ExpectHttp($name, $expectedStatus, $scriptBlock) {
         else { $script:fail++; Write-Output "FAIL  $name (期望 $expectedStatus, 实际 $status)" }
     }
 }
+
+Write-Output '=== 0. 环境准备（阶段三：测试派单参数 + 干净数据库）==='
+# 测试参数：Top-1 派单 / 派单超时 1 分钟 / 超时扫描 15 秒（子进程继承 env）
+$env:DISPATCH_TOP_N = '1'
+$env:DISPATCH_TIMEOUT_MINUTES = '1'
+$env:DISPATCH_SCAN_SECONDS = '15'
+$backendDir = Join-Path $PSScriptRoot 'backend'
+# 停止占用 3000 端口的旧后端
+try {
+    $listeners = Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction Stop
+    $listeners | Select-Object -ExpandProperty OwningProcess -Unique | ForEach-Object {
+        Stop-Process -Id $_ -Force -Confirm:$false -ErrorAction SilentlyContinue
+    }
+    Start-Sleep -Seconds 1
+} catch { }
+# 重置数据库：历史运行的电工/工单会干扰派单 Top-1 与统计断言，删库重放保证可重复
+Push-Location $backendDir
+Remove-Item 'prisma\dev.db' -Force -ErrorAction SilentlyContinue
+Remove-Item 'prisma\dev.db-journal' -Force -ErrorAction SilentlyContinue
+npx prisma migrate deploy | Out-Null
+npm run seed | Out-Null
+# 以后端测试参数启动（build 产物 dist/main）
+Start-Process -FilePath 'node' -ArgumentList 'dist/main' -WorkingDirectory $backendDir -WindowStyle Hidden
+Pop-Location
+# 等待后端就绪（任意 HTTP 响应 = 已就绪；最多 60 秒）
+$ready = $false
+for ($i = 0; $i -lt 60; $i++) {
+    try {
+        Invoke-WebRequest -Uri "$base/users/me" -UseBasicParsing -TimeoutSec 3 | Out-Null
+        $ready = $true
+    } catch {
+        if ($_.Exception.Response) { $ready = $true }
+    }
+    if ($ready) { break }
+    Start-Sleep -Seconds 1
+}
+if (-not $ready) { Write-Output 'FAIL  后端启动失败（请先 cd backend && npm run build）'; exit 1 }
+Check '后端就绪' $ready
 
 Write-Output '=== 1. 注册与登录 ==='
 # 每次运行生成随机手机号，保证测试可重复执行
@@ -310,6 +350,92 @@ Check '全部已读后未读数为 0' ($notiC2.unread -eq 0)
 
 $stats2 = GetJson '/admin/stats' $admin.accessToken
 Check '看板含提现统计(已打款≥450)' ($stats2.withdrawals.paidTotal -ge 450)
+
+Write-Output '=== 15. 派单+抢单混合（阶段三）==='
+# 第二个电工（位置在远处）：Top-1 派单必不命中，用于验证「非派单者不可接」
+$phoneE2 = '137' + (Get-Random -Minimum 10000000 -Maximum 99999999)
+$electrician2 = PostJson '/auth/register' @{ phone=$phoneE2; password='Passw0rd123'; name='测试电工王师傅'; role='ELECTRICIAN' } $null
+Check '第二电工注册成功' ($electrician2.accessToken -ne $null)
+$profile2 = PutJson '/users/me/electrician-profile' @{ certNo='EP-2026-0002'; certType='CHARGING_PILE'; skills='充电桩维修'; lat=23.5; lng=113.5 } $electrician2.accessToken
+Check '第二电工提交资质(PENDING)' ($profile2.status -eq 'PENDING')
+$approved2 = PostJson "/admin/electricians/$($profile2.id)/approve" @{} $admin.accessToken
+Check '第二电工审核通过(APPROVED)' ($approved2.status -eq 'APPROVED')
+
+# 发布需求 → 派单 Top-1（本轮电工最近且综合分最高，必被派中）
+$d15 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='派单测试需求'; description='优先派单验证'; address='深圳市南山区科技园'; lat=22.547; lng=114.085; budget=300 } $customer.accessToken
+Check '发布需求进入派单中(DISPATCHING)' ($d15.poolStatus -eq 'DISPATCHING')
+
+$mineE1 = GetJson '/dispatches/mine' $electrician.accessToken
+$disp15 = $mineE1 | Where-Object { $_.demandId -eq $d15.id } | Select-Object -First 1
+Check '电工收到派单(PENDING)' ($disp15 -ne $null -and $disp15.status -eq 'PENDING')
+Check '派单含需求摘要(标题/地址)' ($disp15 -ne $null -and $disp15.demand.title -eq '派单测试需求' -and $disp15.demand.address -like '*科技园*')
+
+ExpectHttp '非派单电工接派单中需求被拒 400' 400 { PostJson "/orders/$($d15.id)/accept" @{} $electrician2.accessToken }
+
+$o15 = PostJson "/orders/$($d15.id)/accept" @{} $electrician.accessToken
+Check '被派单电工接单成功(ACCEPTED)' ($o15.status -eq 'ACCEPTED')
+
+$mineE1b = GetJson '/dispatches/mine' $electrician.accessToken
+Check '接单后待响应派单消失(已受理)' (($mineE1b | Where-Object { $_.demandId -eq $d15.id }) -eq $null)
+
+$match15 = GetJson "/demands/$($d15.id)/match" $customer.accessToken
+$cand15 = $match15.candidates | Where-Object { $_.electricianId -eq $electrician.user.id } | Select-Object -First 1
+Check '匹配v2返回综合分/响应/接单量字段' ($cand15 -ne $null -and $cand15.score -gt 0 -and $cand15.responseMinutes -ne $null -and $cand15.recentOrders -ge 0)
+$sorted15 = $true
+for ($i = 1; $i -lt $match15.candidates.Count; $i++) {
+    if ($match15.candidates[$i].score -gt $match15.candidates[$i-1].score) { $sorted15 = $false; break }
+}
+Check '候选按综合评分降序' ($match15.candidateCount -ge 2 -and $sorted15)
+Check '综合分领先者=距离近的本轮电工' ($match15.candidates[0].electricianId -eq $electrician.user.id)
+
+# 拒绝派单 → 管理员催单转池 → 其他电工可抢
+$d16 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='抢单池测试需求'; description='拒绝后转池验证'; address='深圳市南山区科技园'; lat=22.547; lng=114.085 } $customer.accessToken
+Check '发布需求进入派单中(DISPATCHING)' ($d16.poolStatus -eq 'DISPATCHING')
+$mineE1c = GetJson '/dispatches/mine' $electrician.accessToken
+$disp16 = $mineE1c | Where-Object { $_.demandId -eq $d16.id } | Select-Object -First 1
+$rej = PostJson "/dispatches/$($disp16.id)/reject" @{} $electrician.accessToken
+Check '电工拒绝派单(REJECTED)' ($rej.status -eq 'REJECTED')
+ExpectHttp '重复拒绝已处理派单 400' 400 { PostJson "/dispatches/$($disp16.id)/reject" @{} $electrician.accessToken }
+
+$fp = PostJson "/admin/demands/$($d16.id)/force-pool" @{} $admin.accessToken
+Check '管理员催单转池(IN_POOL+openPoolAt)' ($fp.poolStatus -eq 'IN_POOL' -and $fp.openPoolAt -ne $null)
+
+$o16 = PostJson "/orders/$($d16.id)/accept" @{} $electrician2.accessToken
+Check '转池后第二电工抢单成功(ACCEPTED)' ($o16.status -eq 'ACCEPTED')
+
+ExpectHttp '催单非派单中需求被拒 400' 400 { PostJson "/admin/demands/$($d16.id)/force-pool" @{} $admin.accessToken }
+
+Write-Output '=== 16. 超时自动转池与三方看板（阶段三）==='
+$d17 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='超时转池需求'; description='1分钟后自动进抢单池'; address='深圳市南山区科技园'; lat=22.547; lng=114.085 } $customer.accessToken
+Check '发布需求进入派单中(DISPATCHING)' ($d17.poolStatus -eq 'DISPATCHING')
+
+# 超时 1 分钟 + 扫描 15 秒：轮询最长 90 秒等待自动转池（懒过期或 cron 清扫触发）
+$pooled = $false
+$d17x = $null
+for ($i = 0; $i -lt 18; $i++) {
+    $d17x = GetJson "/demands/$($d17.id)" $customer.accessToken
+    if ($d17x.poolStatus -eq 'IN_POOL') { $pooled = $true; break }
+    Start-Sleep -Seconds 5
+}
+Check '超时后自动进入抢单池(≤90s)' ($pooled -and $d17x.openPoolAt -ne $null)
+$mineE1d = GetJson '/dispatches/mine' $electrician.accessToken
+Check '超时派单已失效(不再待响应)' (($mineE1d | Where-Object { $_.demandId -eq $d17.id }) -eq $null)
+
+# 需求方看板：工单 6 单（完成 3：段5/11/12；段8 与派单段只接单未流转）、累计支付 1000（两笔 500）
+$sC = GetJson '/stats/mine' $customer.accessToken
+Check '需求方看板: 工单数与累计支付' ($sC.role -eq 'CUSTOMER' -and $sC.orders.total -eq 6 -and $sC.orders.completed -eq 3 -and $sC.paidAmount -eq 1000)
+
+# 电工看板：所得 900（两笔 450）、余额 450（一单已打款、一单驳回回滚）、信用分 100
+$sE = GetJson '/stats/mine' $electrician.accessToken
+Check '电工看板: 所得/余额/信用分' ($sE.role -eq 'ELECTRICIAN' -and $sE.income.earned -eq 900 -and $sE.income.balance -eq 450 -and $sE.credit.creditScore -eq 100)
+Check '电工看板: 接单数与完成率' ($sE.orders.total -eq 5 -and $sE.orders.completed -eq 3 -and $sE.orders.completionRate -eq 60)
+
+# 平台看板：里程碑核心指标（GMV / 匹配率 / 30 分钟响应达成率）
+$stats3 = GetJson '/admin/stats' $admin.accessToken
+Check '平台看板: GMV=1000/佣金=100' ($stats3.platform.gmv -eq 1000 -and $stats3.platform.commission -eq 100)
+Check '平台看板: 30分钟响应达成率100%' ($stats3.platform.responseWithin30Rate -eq 100)
+Check '平台看板: 匹配率与耗时指标存在' ($stats3.platform.matchRate -gt 0 -and $stats3.platform.avgAcceptMinutes -ne $null -and $stats3.platform.avgDispatchResponseMinutes -ne $null)
+Check '平台看板: 旧字段兼容' ($stats3.users -ge 5 -and $stats3.orders.total -ge 6)
 
 Write-Output ''
 Write-Output "===== 结果: PASS=$pass FAIL=$fail ====="
