@@ -30,8 +30,11 @@ export class DemandsController {
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.demandsService.findOne(id);
+  findOne(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser('sub') requesterId: number,
+  ) {
+    return this.demandsService.findOne(id, requesterId);
   }
 
   @Roles('CUSTOMER')

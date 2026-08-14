@@ -5,7 +5,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { PrismaService } from '../../common/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateReviewDto } from './dto/create-review.dto';
 
@@ -16,6 +18,7 @@ export class ReviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
   ) {}
 
   // 信用分 = 平均评分 × 20（无评价 = 100 满分）；仅电工有信用分档案
@@ -101,25 +104,45 @@ export class ReviewsService {
     });
   }
 
-  // 管理端：全量评价（恶意差评申诉监管）
-  listAll() {
-    return this.prisma.review.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        order: { select: { id: true, demand: { select: { title: true } } } },
-        reviewer: { select: { id: true, name: true, phone: true } },
-        reviewee: { select: { id: true, name: true, phone: true } },
-      },
-    });
+  // 管理端：全量评价（恶意差评申诉监管），分页返回（阶段四）
+  async listAll(query: PaginationQueryDto) {
+    const [list, total] = await Promise.all([
+      this.prisma.review.findMany({
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: {
+          order: { select: { id: true, demand: { select: { title: true } } } },
+          reviewer: { select: { id: true, name: true, phone: true } },
+          reviewee: { select: { id: true, name: true, phone: true } },
+        },
+      }),
+      this.prisma.review.count(),
+    ]);
+    return { list, total, page: query.page, pageSize: query.pageSize };
   }
 
-  // 管理端删除（差评申诉）+ 信用分重算
-  async adminDelete(id: number) {
+  // 管理端删除（差评申诉）+ 信用分重算 + 审计
+  async adminDelete(id: number, adminId: number) {
     const review = await this.prisma.review.findUnique({ where: { id } });
     if (!review) throw new NotFoundException('评价不存在');
     await this.prisma.$transaction(async (tx) => {
       await tx.review.delete({ where: { id } });
       await this.recomputeCreditScore(review.revieweeId, tx);
+      await this.audit.create(
+        {
+          adminId,
+          action: 'REVIEW_DELETE',
+          targetType: 'REVIEW',
+          targetId: id,
+          detail: JSON.stringify({
+            orderId: review.orderId,
+            reviewerId: review.reviewerId,
+            revieweeId: review.revieweeId,
+          }),
+        },
+        tx,
+      );
     });
     return { id };
   }

@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma.service';
+import { phoneMask } from '../../common/phone-mask';
 
 // 智能匹配引擎 v2（阶段三）：
 //   技能过滤（设备类型 ↔ 证书类型）→ Haversine 距离 → 多因子加权排序：
@@ -86,7 +87,7 @@ export class MatchingService {
       .map((e) => ({
         electricianId: e.userId,
         name: e.user.name,
-        phone: e.user.phone,
+        phone: phoneMask(e.user.phone), // 阶段四隐私合规：候选未建立业务关系，一律脱敏
         certType: e.certType,
         skills: e.skills,
         creditScore: e.creditScore,

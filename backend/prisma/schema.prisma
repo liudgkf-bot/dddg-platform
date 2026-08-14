@@ -28,6 +28,7 @@ model User {
   withdrawals        Withdrawal[]
   notifications      Notification[]
   dispatches         Dispatch[]
+  auditLogs          AuditLog[]
 }
 
 // 电工资质档案
@@ -46,6 +47,8 @@ model ElectricianProfile {
   verifiedAt  DateTime?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+
+  @@index([status, certType]) // 匹配候选过滤（APPROVED + 证书类型）
 }
 
 // 维护需求
@@ -62,7 +65,7 @@ model Demand {
   lng         Float // 经度
   budget      Float? // 预算（元）
   deadline    DateTime? // 时效要求
-  status      String    @default("OPEN") // OPEN | ACCEPTED | COMPLETED | CANCELLED
+  status      String    @default("OPEN") // OPEN | ACCEPTED | COMPLETED | CANCELLED | OFFLINE（管理员下架，可恢复）
   // 派单状态（阶段三）：DISPATCHING 派单中（仅被派单电工可接）| IN_POOL 已进抢单池（人人可接）
   // 默认 IN_POOL：存量 OPEN 需求与无候选需求立即可抢，新需求由应用层显式置 DISPATCHING
   poolStatus  String    @default("IN_POOL")
@@ -88,6 +91,8 @@ model Dispatch {
   createdAt     DateTime  @default(now())
 
   @@unique([demandId, electricianId]) // 同一需求同一电工只派一次
+  @@index([demandId, status]) // 派单清扫/接单收尾 updateMany
+  @@index([electricianId, status]) // 我的待响应派单（高频）
 }
 
 // 工单（需求-电工 撮合结果）
@@ -108,6 +113,9 @@ model Order {
   settlement    Settlement?
   reviews       Review[]
   notifications Notification[]
+
+  @@index([electricianId, status]) // 匹配响应速度批量查询/我的工单
+  @@index([demandId]) // 需求方工单/看板 groupBy
 }
 
 // 结算单（阶段二启用支付）
@@ -153,6 +161,8 @@ model Notification {
   order     Order?    @relation(fields: [orderId], references: [id])
   readAt    DateTime? // 已读时间（null=未读）
   createdAt DateTime  @default(now())
+
+  @@index([userId, readAt]) // 未读计数/列表查询
 }
 
 // 双向评价（W1 仅建表，阶段二实现）
@@ -169,4 +179,21 @@ model Review {
   createdAt  DateTime @default(now())
 
   @@unique([orderId, reviewerId]) // 同一工单同一评价方只能评一次
+}
+
+// 管理操作审计日志（阶段四）：记录管理员敏感操作，只记成功操作
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  adminId    Int
+  admin      User     @relation(fields: [adminId], references: [id])
+  // 动作：PROFILE_APPROVE | PROFILE_REJECT | DEMAND_OFFLINE | DEMAND_FORCE_POOL
+  //       | DEMAND_RESTORE | WITHDRAWAL_APPROVE | WITHDRAWAL_REJECT | REVIEW_DELETE | UPLOADS_CLEANUP
+  action     String
+  targetType String // ELECTRICIAN_PROFILE | DEMAND | WITHDRAWAL | REVIEW | UPLOADS
+  targetId   Int? // 对象 id（UPLOADS_CLEANUP 等无单一对象时为空）
+  detail     String? // 附注（JSON 字符串：标题/金额/删除数量等）
+  createdAt  DateTime @default(now())
+
+  @@index([adminId, createdAt])
+  @@index([action, createdAt])
 }

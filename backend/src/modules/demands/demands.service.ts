@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../../common/prisma.service';
+import { phoneMask } from '../../common/phone-mask';
 import { DispatchesService } from '../dispatches/dispatches.service';
 import { CreateDemandDto } from './dto/create-demand.dto';
 import { UpdateDemandDto } from './dto/update-demand.dto';
@@ -45,9 +46,9 @@ export class DemandsService {
     });
   }
 
-  // 需求大厅：仅展示待接单需求，可按设备类型筛选
+  // 需求大厅：仅展示待接单需求，可按设备类型筛选；发布人手机号脱敏（阶段四隐私合规）
   async findAll(deviceType?: string) {
-    return this.prisma.demand.findMany({
+    const list = await this.prisma.demand.findMany({
       where: {
         status: 'OPEN',
         ...(deviceType ? { deviceType } : {}),
@@ -57,9 +58,13 @@ export class DemandsService {
         customer: { select: { id: true, name: true, phone: true } },
       },
     });
+    return list.map((d) => ({
+      ...d,
+      customer: { ...d.customer, phone: phoneMask(d.customer.phone) },
+    }));
   }
 
-  async findOne(id: number) {
+  async findOne(id: number, requesterId?: number) {
     const include = {
       customer: { select: { id: true, name: true, phone: true } },
       orders: {
@@ -81,12 +86,41 @@ export class DemandsService {
     ) {
       try {
         await this.dispatches.expireForDemand(id);
-        return this.prisma.demand.findUnique({ where: { id }, include });
+        const refreshed = await this.prisma.demand.findUnique({
+          where: { id },
+          include,
+        });
+        return refreshed ? this.maskPhones(refreshed, requesterId) : demand;
       } catch {
         /* 吞错：下次访问再触发 */
       }
     }
-    return demand;
+    return this.maskPhones(demand, requesterId);
+  }
+
+  // 隐私脱敏（阶段四）：发布人手机号仅本人与「已接单电工」可见完整号；
+  // 电工手机号仅发布人与电工本人可见完整号，其余人一律脱敏
+  private maskPhones(demand: any, requesterId?: number) {
+    const requesterIsCustomer =
+      requesterId != null && demand.customerId === requesterId;
+    const requesterIsRelatedElectrician = demand.orders.some(
+      (o: any) => o.status !== 'CANCELLED' && o.electricianId === requesterId,
+    );
+    const customer = { ...demand.customer };
+    if (!(requesterIsCustomer || requesterIsRelatedElectrician)) {
+      customer.phone = phoneMask(customer.phone);
+    }
+    const orders = demand.orders.map((o: any) => ({
+      ...o,
+      electrician: {
+        ...o.electrician,
+        phone:
+          requesterIsCustomer || o.electricianId === requesterId
+            ? o.electrician.phone
+            : phoneMask(o.electrician.phone),
+      },
+    }));
+    return { ...demand, customer, orders };
   }
 
   // 编辑需求（仅发布者本人、仅待接单状态）

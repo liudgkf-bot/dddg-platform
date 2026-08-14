@@ -222,7 +222,8 @@ export class OrdersService {
         where: { electricianId: userId },
         include: {
           demand: {
-            include: { customer: { select: { id: true, name: true } } },
+            // 已接单 = 业务关系内，返回需求方完整手机号供联系（阶段四修复）
+            include: { customer: { select: { id: true, name: true, phone: true } } },
           },
         },
         orderBy: { createdAt: 'desc' },

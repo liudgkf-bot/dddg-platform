@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CreateWithdrawalDto } from './dto/create-withdrawal.dto';
 import { ProcessWithdrawalDto } from './dto/process-withdrawal.dto';
@@ -20,6 +21,7 @@ export class WithdrawalsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly audit: AuditService,
   ) {}
 
   // 可提现余额 = 已支付且未挂提现单的所得 − 待审核提现金额
@@ -117,6 +119,19 @@ export class WithdrawalsService {
         },
         tx,
       );
+      await this.audit.create(
+        {
+          adminId,
+          action: 'WITHDRAWAL_APPROVE',
+          targetType: 'WITHDRAWAL',
+          targetId: id,
+          detail: JSON.stringify({
+            electricianId: withdrawal.electricianId,
+            amount: withdrawal.amount,
+          }),
+        },
+        tx,
+      );
       return updated;
     });
   }
@@ -144,6 +159,20 @@ export class WithdrawalsService {
           type: 'WITHDRAWAL_REJECTED',
           title: '提现申请被驳回',
           content: `您的提现申请（¥${withdrawal.amount.toFixed(2)}）被驳回${dto.note ? `：${dto.note}` : ''}，金额已退回可提现余额。`,
+        },
+        tx,
+      );
+      await this.audit.create(
+        {
+          adminId,
+          action: 'WITHDRAWAL_REJECT',
+          targetType: 'WITHDRAWAL',
+          targetId: id,
+          detail: JSON.stringify({
+            electricianId: withdrawal.electricianId,
+            amount: withdrawal.amount,
+            note: dto.note ?? null,
+          }),
         },
         tx,
       );

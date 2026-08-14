@@ -3,12 +3,17 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { PaginationQueryDto } from '../../common/dto/pagination-query.dto';
 import { PrismaService } from '../../common/prisma.service';
+import { AuditService } from '../audit/audit.service';
 import { DispatchesService } from '../dispatches/dispatches.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { ReviewsService } from '../reviews/reviews.service';
+import { CleanupService } from '../uploads/cleanup.service';
 import { ProcessWithdrawalDto } from '../withdrawals/dto/process-withdrawal.dto';
 import { WithdrawalsService } from '../withdrawals/withdrawals.service';
+import { QueryDemandsDto } from './dto/query-demands.dto';
+import { QueryWithdrawalsDto } from './dto/query-withdrawals.dto';
 
 @Injectable()
 export class AdminService {
@@ -18,66 +23,113 @@ export class AdminService {
     private readonly withdrawals: WithdrawalsService,
     private readonly reviews: ReviewsService,
     private readonly dispatches: DispatchesService,
+    private readonly audit: AuditService,
+    private readonly cleanup: CleanupService,
   ) {}
 
-  // 待审核电工资质列表
-  async pendingElectricians() {
-    return this.prisma.electricianProfile.findMany({
-      where: { status: 'PENDING' },
-      include: { user: { select: { id: true, name: true, phone: true } } },
-      orderBy: { createdAt: 'asc' },
+  // 待审核电工资质列表（阶段四：分页）
+  async pendingElectricians(query: PaginationQueryDto) {
+    const [list, total] = await Promise.all([
+      this.prisma.electricianProfile.findMany({
+        where: { status: 'PENDING' },
+        include: { user: { select: { id: true, name: true, phone: true } } },
+        orderBy: { createdAt: 'asc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.electricianProfile.count({ where: { status: 'PENDING' } }),
+    ]);
+    return { list, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  // 资质审核通过（阶段四：事务化 + 审计，失败不落日志）
+  async approve(profileId: number, adminId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const profile = await tx.electricianProfile.findUnique({
+        where: { id: profileId },
+      });
+      if (!profile) throw new NotFoundException('资质档案不存在');
+      const updated = await tx.electricianProfile.update({
+        where: { id: profileId },
+        data: { status: 'APPROVED', verifiedAt: new Date() },
+      });
+      await this.notifications.create(
+        {
+          userId: profile.userId,
+          type: 'PROFILE_APPROVED',
+          title: '资质审核通过',
+          content: '您的电工资质已通过平台审核，现在可以接单了。',
+        },
+        tx,
+      );
+      await this.audit.create(
+        {
+          adminId,
+          action: 'PROFILE_APPROVE',
+          targetType: 'ELECTRICIAN_PROFILE',
+          targetId: profileId,
+          detail: JSON.stringify({ electricianId: profile.userId }),
+        },
+        tx,
+      );
+      return updated;
     });
   }
 
-  async approve(profileId: number) {
-    const profile = await this.prisma.electricianProfile.findUnique({
-      where: { id: profileId },
+  // 资质审核驳回（阶段四：事务化 + 审计）
+  async reject(profileId: number, adminId: number) {
+    return this.prisma.$transaction(async (tx) => {
+      const profile = await tx.electricianProfile.findUnique({
+        where: { id: profileId },
+      });
+      if (!profile) throw new NotFoundException('资质档案不存在');
+      const updated = await tx.electricianProfile.update({
+        where: { id: profileId },
+        data: { status: 'REJECTED' },
+      });
+      await this.notifications.create(
+        {
+          userId: profile.userId,
+          type: 'PROFILE_REJECTED',
+          title: '资质审核未通过',
+          content: '您的电工资质未通过审核，请检查资质材料后重新提交。',
+        },
+        tx,
+      );
+      await this.audit.create(
+        {
+          adminId,
+          action: 'PROFILE_REJECT',
+          targetType: 'ELECTRICIAN_PROFILE',
+          targetId: profileId,
+          detail: JSON.stringify({ electricianId: profile.userId }),
+        },
+        tx,
+      );
+      return updated;
     });
-    if (!profile) throw new NotFoundException('资质档案不存在');
-    const updated = await this.prisma.electricianProfile.update({
-      where: { id: profileId },
-      data: { status: 'APPROVED', verifiedAt: new Date() },
-    });
-    await this.notifications.create({
-      userId: profile.userId,
-      type: 'PROFILE_APPROVED',
-      title: '资质审核通过',
-      content: '您的电工资质已通过平台审核，现在可以接单了。',
-    });
-    return updated;
   }
 
-  async reject(profileId: number) {
-    const profile = await this.prisma.electricianProfile.findUnique({
-      where: { id: profileId },
-    });
-    if (!profile) throw new NotFoundException('资质档案不存在');
-    const updated = await this.prisma.electricianProfile.update({
-      where: { id: profileId },
-      data: { status: 'REJECTED' },
-    });
-    await this.notifications.create({
-      userId: profile.userId,
-      type: 'PROFILE_REJECTED',
-      title: '资质审核未通过',
-      content: '您的电工资质未通过审核，请检查资质材料后重新提交。',
-    });
-    return updated;
-  }
-
-  // 需求监管：全状态列表，可按状态筛选
-  async listDemands(status?: string) {
-    return this.prisma.demand.findMany({
-      where: status ? { status } : {},
-      orderBy: { createdAt: 'desc' },
-      include: {
-        customer: { select: { id: true, name: true, phone: true } },
-      },
-    });
+  // 需求监管：全状态列表，可按状态筛选（阶段四：分页）
+  async listDemands(query: QueryDemandsDto) {
+    const where = query.status ? { status: query.status } : {};
+    const [list, total] = await Promise.all([
+      this.prisma.demand.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: {
+          customer: { select: { id: true, name: true, phone: true } },
+        },
+      }),
+      this.prisma.demand.count({ where }),
+    ]);
+    return { list, total, page: query.page, pageSize: query.pageSize };
   }
 
   // 下架需求（仅待接单状态可下架，下架后大厅不再展示；顺带失效待响应派单）
-  async offlineDemand(id: number) {
+  async offlineDemand(id: number, adminId: number) {
     const demand = await this.prisma.demand.findUnique({ where: { id } });
     if (!demand) throw new NotFoundException('需求不存在');
     if (demand.status !== 'OPEN') {
@@ -88,15 +140,53 @@ export class AdminService {
         where: { demandId: id, status: 'PENDING' },
         data: { status: 'EXPIRED', respondedAt: new Date() },
       });
-      return tx.demand.update({
+      const updated = await tx.demand.update({
         where: { id },
         data: { status: 'OFFLINE' },
       });
+      await this.audit.create(
+        {
+          adminId,
+          action: 'DEMAND_OFFLINE',
+          targetType: 'DEMAND',
+          targetId: id,
+          detail: JSON.stringify({ title: demand.title }),
+        },
+        tx,
+      );
+      return updated;
+    });
+  }
+
+  // 恢复上架（阶段四）：OFFLINE → OPEN 且直接进抢单池——
+  //   显式 IN_POOL 规避懒过期误转池、不重复派单（Dispatch 唯一约束）
+  async restoreDemand(id: number, adminId: number) {
+    const demand = await this.prisma.demand.findUnique({ where: { id } });
+    if (!demand) throw new NotFoundException('需求不存在');
+    if (demand.status !== 'OFFLINE') {
+      throw new BadRequestException('仅已下架的需求可恢复上架');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.demand.update({
+        where: { id },
+        data: { status: 'OPEN', poolStatus: 'IN_POOL', openPoolAt: new Date() },
+      });
+      await this.audit.create(
+        {
+          adminId,
+          action: 'DEMAND_RESTORE',
+          targetType: 'DEMAND',
+          targetId: id,
+          detail: JSON.stringify({ title: demand.title }),
+        },
+        tx,
+      );
+      return updated;
     });
   }
 
   // 催单：手动把派单中需求转入抢单池（运营 + 测试确定性断言）
-  async forcePool(id: number) {
+  async forcePool(id: number, adminId: number) {
     const demand = await this.prisma.demand.findUnique({ where: { id } });
     if (!demand) throw new NotFoundException('需求不存在');
     if (demand.status !== 'OPEN') {
@@ -105,30 +195,51 @@ export class AdminService {
     if (demand.poolStatus !== 'DISPATCHING') {
       throw new BadRequestException('该需求已不在派单中');
     }
+    // expireForDemand 自带事务：审计在其后以直连落一条（例外）
     await this.dispatches.expireForDemand(id);
-    return this.prisma.demand.findUnique({ where: { id } });
+    const updated = await this.prisma.demand.findUnique({ where: { id } });
+    await this.audit.create({
+      adminId,
+      action: 'DEMAND_FORCE_POOL',
+      targetType: 'DEMAND',
+      targetId: id,
+    });
+    return updated;
   }
 
-  // 订单监管：全量工单
-  async listOrders() {
-    return this.prisma.order.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        demand: { select: { id: true, title: true, deviceType: true } },
-        electrician: { select: { id: true, name: true, phone: true } },
-      },
-    });
+  // 订单监管：全量工单（阶段四：分页）
+  async listOrders(query: PaginationQueryDto) {
+    const [list, total] = await Promise.all([
+      this.prisma.order.findMany({
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: {
+          demand: { select: { id: true, title: true, deviceType: true } },
+          electrician: { select: { id: true, name: true, phone: true } },
+        },
+      }),
+      this.prisma.order.count(),
+    ]);
+    return { list, total, page: query.page, pageSize: query.pageSize };
   }
 
-  // 提现监管（阶段二）
-  listWithdrawals(status?: string) {
-    return this.prisma.withdrawal.findMany({
-      where: status ? { status } : {},
-      orderBy: { createdAt: 'desc' },
-      include: {
-        electrician: { select: { id: true, name: true, phone: true } },
-      },
-    });
+  // 提现监管（阶段二；阶段四：分页）
+  async listWithdrawals(query: QueryWithdrawalsDto) {
+    const where = query.status ? { status: query.status } : {};
+    const [list, total] = await Promise.all([
+      this.prisma.withdrawal.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+        include: {
+          electrician: { select: { id: true, name: true, phone: true } },
+        },
+      }),
+      this.prisma.withdrawal.count({ where }),
+    ]);
+    return { list, total, page: query.page, pageSize: query.pageSize };
   }
 
   approveWithdrawal(id: number, adminId: number) {
@@ -143,13 +254,25 @@ export class AdminService {
     return this.withdrawals.reject(id, adminId, dto);
   }
 
-  // 评价监管：恶意差评申诉（阶段二）
-  listReviews() {
-    return this.reviews.listAll();
+  // 评价监管：恶意差评申诉（阶段二；阶段四：分页）
+  listReviews(query: PaginationQueryDto) {
+    return this.reviews.listAll(query);
   }
 
-  deleteReview(id: number) {
-    return this.reviews.adminDelete(id);
+  deleteReview(id: number, adminId: number) {
+    return this.reviews.adminDelete(id, adminId);
+  }
+
+  // 孤儿上传文件清理（阶段四）：扫描 uploads 目录，删除未引用且超 24h 宽限的旧文件
+  async cleanupUploads(adminId: number) {
+    const result = await this.cleanup.cleanup();
+    await this.audit.create({
+      adminId,
+      action: 'UPLOADS_CLEANUP',
+      targetType: 'UPLOADS',
+      detail: JSON.stringify(result),
+    });
+    return result;
   }
 
   // 数据看板：核心统计数字（阶段三扩展平台核心指标）
