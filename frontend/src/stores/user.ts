@@ -10,6 +10,7 @@ export const useUserStore = defineStore('user', {
     isLogin: (s) => !!s.token,
     isCustomer: (s) => s.user?.role === 'CUSTOMER',
     isElectrician: (s) => s.user?.role === 'ELECTRICIAN',
+    isAdmin: (s) => s.user?.role === 'ADMIN',
   },
   actions: {
     setAuth(token: string, user: User) {

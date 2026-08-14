@@ -13,6 +13,20 @@
         </template>
       </van-card>
 
+      <!-- 故障照片 -->
+      <div v-if="photoList.length" class="photos">
+        <van-image
+          v-for="(p, i) in photoList"
+          :key="p"
+          width="80"
+          height="80"
+          fit="cover"
+          radius="4"
+          :src="p"
+          @click="previewPhotos(i)"
+        />
+      </div>
+
       <!-- 已接单工单信息 -->
       <van-notice-bar
         v-if="activeOrder"
@@ -38,6 +52,17 @@
 
       <!-- 操作区 -->
       <div class="action-bar">
+        <van-button
+          v-if="canEdit"
+          round
+          block
+          plain
+          type="primary"
+          class="edit-btn"
+          @click="$router.push(`/publish/${demandId}`)"
+        >
+          编辑需求
+        </van-button>
         <van-button
           v-if="userStore.isElectrician && demand.status === 'OPEN'"
           round
@@ -76,9 +101,9 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { showToast } from 'vant'
+import { showImagePreview, showToast } from 'vant'
 import { demandsApi, ordersApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type { Demand, MatchCandidate, Order } from '../types'
@@ -101,6 +126,7 @@ const STATUS_LABELS: Record<string, string> = {
   AWAITING_ACCEPTANCE: '待验收',
   COMPLETED: '已完成',
   CANCELLED: '已取消',
+  OFFLINE: '已下架',
 }
 function statusLabel(s: string) {
   return STATUS_LABELS[s] || s
@@ -116,6 +142,19 @@ function maskPhone(p?: string) {
 }
 function formatTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', { hour12: false })
+}
+
+const photoList = computed(() => (demand.value?.photos || '').split(',').filter(Boolean))
+// 发布者本人 + 待接单状态才可编辑
+const canEdit = computed(
+  () =>
+    !!userStore.isCustomer &&
+    demand.value?.status === 'OPEN' &&
+    userStore.user?.id === demand.value?.customer?.id,
+)
+
+function previewPhotos(start: number) {
+  showImagePreview({ images: photoList.value, startPosition: start })
 }
 
 async function loadData() {
@@ -169,6 +208,12 @@ onMounted(loadData)
   color: #969799;
   margin-top: 2px;
 }
+.photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px;
+}
 .section-title {
   font-size: 14px;
   font-weight: 600;
@@ -177,6 +222,9 @@ onMounted(loadData)
 .action-bar {
   margin-top: 20px;
   padding: 0 16px;
+}
+.edit-btn {
+  margin-bottom: 12px;
 }
 .center-loading {
   text-align: center;

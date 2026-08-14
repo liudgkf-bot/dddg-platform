@@ -13,6 +13,11 @@
       </van-cell>
     </van-cell-group>
 
+    <!-- 管理员：管理后台入口 -->
+    <van-cell-group v-if="userStore.isAdmin" inset class="admin-entry">
+      <van-cell title="管理后台" label="资质审核 / 需求监管 / 数据看板" is-link to="/admin" />
+    </van-cell-group>
+
     <!-- 电工：资质档案 -->
     <template v-if="userStore.isElectrician">
       <div class="section-title">电工资质档案</div>
@@ -34,6 +39,17 @@
             </template>
           </van-field>
           <van-field v-model="profileForm.skills" label="技能标签" placeholder="如 充电桩维修,急修,故障诊断" />
+          <van-field name="certPhoto" label="证书照片">
+            <template #input>
+              <van-uploader
+                v-model="certPhotoList"
+                :max-count="1"
+                accept="image/*"
+                :after-read="afterCertPhotoRead"
+                :before-read="beforeRead"
+              />
+            </template>
+          </van-field>
         </van-cell-group>
         <div class="btn-row">
           <van-button round block type="primary" native-type="submit" :loading="saving">
@@ -66,7 +82,8 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { usersApi } from '../api'
+import type { UploaderFileListItem } from 'vant'
+import { uploadsApi, usersApi } from '../api'
 import { useUserStore } from '../stores/user'
 import type { ElectricianProfile } from '../types'
 
@@ -75,6 +92,7 @@ const userStore = useUserStore()
 const profile = ref<ElectricianProfile | null>(null)
 const saving = ref(false)
 const locating = ref(false)
+const certPhotoList = ref<UploaderFileListItem[]>([])
 
 const profileForm = reactive({
   certNo: '',
@@ -92,6 +110,32 @@ function profileStatusLabel(s: string) {
   return { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' }[s] || s
 }
 
+function beforeRead(file: File | File[]) {
+  const files = Array.isArray(file) ? file : [file]
+  if (files.some((f) => f.size > 5 * 1024 * 1024)) {
+    showToast('图片不能超过 5MB')
+    return false
+  }
+  if (files.some((f) => !f.type.startsWith('image/'))) {
+    showToast('仅支持图片文件')
+    return false
+  }
+  return true
+}
+
+async function afterCertPhotoRead(items: UploaderFileListItem | UploaderFileListItem[]) {
+  const item = (Array.isArray(items) ? items : [items])[0]
+  if (!item?.file) return
+  try {
+    const res = await uploadsApi.upload(item.file as File)
+    item.status = 'done'
+    item.url = res.url
+  } catch {
+    item.status = 'failed'
+    item.message = '上传失败'
+  }
+}
+
 async function loadProfile() {
   const me = await usersApi.me()
   profile.value = me.electricianProfile
@@ -99,6 +143,9 @@ async function loadProfile() {
     profileForm.certNo = profile.value.certNo
     profileForm.certType = profile.value.certType
     profileForm.skills = profile.value.skills || ''
+    certPhotoList.value = profile.value.certPhoto
+      ? [{ url: profile.value.certPhoto }]
+      : []
   }
 }
 
@@ -109,6 +156,7 @@ async function saveProfile() {
       certNo: profileForm.certNo,
       certType: profileForm.certType,
       skills: profileForm.skills,
+      certPhoto: certPhotoList.value[0]?.url ?? null,
     })
     showToast('已提交，等待管理员审核')
     loadProfile()
@@ -167,6 +215,9 @@ onMounted(() => {
 .phone {
   font-size: 12px;
   color: #969799;
+}
+.admin-entry {
+  margin-bottom: 16px;
 }
 .section-title {
   font-size: 14px;

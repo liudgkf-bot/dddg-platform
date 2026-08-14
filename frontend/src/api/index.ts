@@ -18,6 +18,8 @@ export const usersApi = {
 export const demandsApi = {
   create: (data: Record<string, unknown>): Promise<any> =>
     http.post('/demands', data),
+  update: (id: number, data: Record<string, unknown>): Promise<any> =>
+    http.put(`/demands/${id}`, data),
   list: (deviceType?: string): Promise<any[]> =>
     http.get('/demands', { params: deviceType ? { deviceType } : {} }),
   detail: (id: number): Promise<any> => http.get(`/demands/${id}`),
@@ -33,10 +35,31 @@ export const ordersApi = {
   mine: (): Promise<any[]> => http.get('/orders/mine'),
 }
 
+export const uploadsApi = {
+  upload: (file: File): Promise<{ url: string }> => {
+    const form = new FormData()
+    form.append('file', file)
+    return http.post('/uploads', form, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    })
+  },
+}
+
+export const lbsApi = {
+  geocode: (address: string): Promise<{ lat: number; lng: number; formattedAddress: string }> =>
+    http.post('/lbs/geocode', { address }),
+}
+
 export const adminApi = {
   pending: (): Promise<any[]> => http.get('/admin/electricians/pending'),
   approve: (id: number): Promise<any> =>
     http.post(`/admin/electricians/${id}/approve`),
   reject: (id: number): Promise<any> =>
     http.post(`/admin/electricians/${id}/reject`),
+  listDemands: (status?: string): Promise<any[]> =>
+    http.get('/admin/demands', { params: status ? { status } : {} }),
+  offline: (id: number): Promise<any> =>
+    http.post(`/admin/demands/${id}/offline`),
+  listOrders: (): Promise<any[]> => http.get('/admin/orders'),
+  stats: (): Promise<any> => http.get('/admin/stats'),
 }

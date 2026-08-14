@@ -13,5 +13,8 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
-const showTabbar = computed(() => route.path !== '/login')
+// 登录页与管理员后台隐藏主 tabbar
+const showTabbar = computed(
+  () => route.path !== '/login' && !route.path.startsWith('/admin'),
+)
 </script>

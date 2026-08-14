@@ -11,6 +11,7 @@ export interface ElectricianProfile {
   userId: number
   certNo: string
   certType: string
+  certPhoto: string | null
   skills: string | null
   creditScore: number
   status: 'PENDING' | 'APPROVED' | 'REJECTED'
@@ -23,6 +24,7 @@ export interface Demand {
   deviceType: 'TRANSFORMER' | 'CHARGING_PILE'
   title: string
   description: string
+  photos: string | null
   address: string
   lat: number
   lng: number

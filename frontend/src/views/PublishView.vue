@@ -1,6 +1,12 @@
 <template>
   <div class="page">
-    <van-nav-bar title="发布维护需求" fixed placeholder />
+    <van-nav-bar
+      :title="isEdit ? '编辑需求' : '发布维护需求'"
+      left-arrow
+      fixed
+      placeholder
+      @click-left="$router.back()"
+    />
 
     <van-notice-bar
       v-if="!userStore.isCustomer"
@@ -35,6 +41,18 @@
           placeholder="请描述设备故障现象"
           :rules="[{ required: true, message: '请输入故障描述' }]"
         />
+        <van-field name="photos" label="故障照片">
+          <template #input>
+            <van-uploader
+              v-model="fileList"
+              multiple
+              :max-count="6"
+              accept="image/*"
+              :after-read="afterRead"
+              :before-read="beforeRead"
+            />
+          </template>
+        </van-field>
       </van-cell-group>
 
       <van-cell-group inset title="位置信息">
@@ -44,7 +62,13 @@
           label="地址"
           placeholder="请输入详细地址"
           :rules="[{ required: true, message: '请输入地址' }]"
-        />
+        >
+          <template #button>
+            <van-button size="small" plain type="primary" :loading="geocoding" @click="geocode">
+              地址解析
+            </van-button>
+          </template>
+        </van-field>
         <van-field name="location" label="定位" readonly :model-value="locationText">
           <template #button>
             <van-button size="small" type="primary" @click="locate" :loading="locating">
@@ -61,7 +85,7 @@
 
       <div class="submit-wrap">
         <van-button round block type="primary" native-type="submit" :loading="submitting">
-          发布需求
+          {{ isEdit ? '保存修改' : '发布需求' }}
         </van-button>
       </div>
     </van-form>
@@ -69,16 +93,22 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { demandsApi } from '../api'
+import type { UploaderFileListItem } from 'vant'
+import { demandsApi, lbsApi, uploadsApi } from '../api'
 import { useUserStore } from '../stores/user'
 
+const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const submitting = ref(false)
 const locating = ref(false)
+const geocoding = ref(false)
+
+const editId = computed(() => (route.params.id ? Number(route.params.id) : null))
+const isEdit = computed(() => editId.value !== null)
 
 const form = reactive({
   deviceType: 'CHARGING_PILE',
@@ -91,11 +121,42 @@ const form = reactive({
   deadline: '',
 })
 
+const fileList = ref<UploaderFileListItem[]>([])
+
 const locationText = computed(() =>
   form.lat != null && form.lng != null
     ? `已定位 (${form.lat.toFixed(4)}, ${form.lng.toFixed(4)})`
-    : '未定位（建议先定位）',
+    : '未定位（建议先定位或地址解析）',
 )
+
+function beforeRead(file: File | File[]) {
+  const files = Array.isArray(file) ? file : [file]
+  if (files.some((f) => f.size > 5 * 1024 * 1024)) {
+    showToast('图片不能超过 5MB')
+    return false
+  }
+  if (files.some((f) => !f.type.startsWith('image/'))) {
+    showToast('仅支持图片文件')
+    return false
+  }
+  return true
+}
+
+// 上传源用 item.file（原始 File），不用 item.content（base64 预览）
+async function afterRead(items: UploaderFileListItem | UploaderFileListItem[]) {
+  const list = Array.isArray(items) ? items : [items]
+  for (const item of list) {
+    if (!item.file) continue
+    try {
+      const res = await uploadsApi.upload(item.file as File)
+      item.status = 'done'
+      item.url = res.url
+    } catch {
+      item.status = 'failed'
+      item.message = '上传失败'
+    }
+  }
+}
 
 // 浏览器 GPS 定位（免费，无需地图 API）
 function locate() {
@@ -119,31 +180,84 @@ function locate() {
   )
 }
 
+// 高德地址解析（后端未配置 AMAP_KEY 时自动提示改用定位）
+async function geocode() {
+  if (!form.address.trim()) {
+    showToast('请先填写地址')
+    return
+  }
+  geocoding.value = true
+  try {
+    const res = await lbsApi.geocode(form.address.trim())
+    form.lat = res.lat
+    form.lng = res.lng
+    showToast(`已解析：${res.formattedAddress || form.address}`)
+  } catch (e: any) {
+    showToast(e.response?.data?.message || '地址解析失败，请使用定位按钮')
+  } finally {
+    geocoding.value = false
+  }
+}
+
 async function onSubmit() {
   if (form.lat == null || form.lng == null) {
-    showToast('请先获取定位')
+    showToast('请先获取定位或使用地址解析')
     return
+  }
+  const photos = fileList.value
+    .filter((f) => f.url && f.status !== 'failed')
+    .map((f) => f.url)
+    .join(',')
+  const payload = {
+    deviceType: form.deviceType,
+    title: form.title,
+    description: form.description,
+    photos: photos || undefined,
+    address: form.address,
+    lat: form.lat,
+    lng: form.lng,
+    budget: form.budget ? Number(form.budget) : undefined,
+    deadline: form.deadline || undefined,
   }
   submitting.value = true
   try {
-    await demandsApi.create({
-      deviceType: form.deviceType,
-      title: form.title,
-      description: form.description,
-      address: form.address,
-      lat: form.lat,
-      lng: form.lng,
-      budget: form.budget ? Number(form.budget) : undefined,
-      deadline: form.deadline || undefined,
-    })
-    showToast('发布成功')
-    router.push('/hall')
+    if (isEdit.value) {
+      await demandsApi.update(editId.value!, payload)
+      showToast('已保存修改')
+      router.push(`/demands/${editId.value}`)
+    } else {
+      await demandsApi.create(payload)
+      showToast('发布成功')
+      router.push('/hall')
+    }
   } catch (e: any) {
-    showToast(e.response?.data?.message || '发布失败')
+    showToast(e.response?.data?.message || (isEdit.value ? '保存失败' : '发布失败'))
   } finally {
     submitting.value = false
   }
 }
+
+// 编辑模式：加载原需求回填表单
+onMounted(async () => {
+  if (!isEdit.value) return
+  try {
+    const d = await demandsApi.detail(editId.value!)
+    form.deviceType = d.deviceType
+    form.title = d.title
+    form.description = d.description
+    form.address = d.address
+    form.lat = d.lat
+    form.lng = d.lng
+    form.budget = d.budget ? String(d.budget) : ''
+    form.deadline = d.deadline ? String(d.deadline).slice(0, 10) : ''
+    if (d.photos) {
+      fileList.value = d.photos.split(',').map((url: string) => ({ url }))
+    }
+  } catch {
+    showToast('需求加载失败')
+    router.replace('/hall')
+  }
+})
 </script>
 
 <style scoped>

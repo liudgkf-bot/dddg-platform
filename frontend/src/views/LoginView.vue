@@ -85,7 +85,7 @@ async function onLogin() {
     const res = await authApi.login({ phone: form.phone, password: form.password })
     userStore.setAuth(res.accessToken, res.user)
     showToast('登录成功')
-    router.push('/hall')
+    router.push(res.user.role === 'ADMIN' ? '/admin' : '/hall')
   } catch (e: any) {
     showToast(e.response?.data?.message || '登录失败')
   } finally {
