@@ -52,7 +52,9 @@ export class WithdrawalsService {
     return { balance, list };
   }
 
-  // 提现申请：互斥 + 事务内重校验余额（防超提），受理后挂载全部可提现结算单
+  // 提现申请：互斥 + 事务内重校验余额（防超提）。
+  // REQUESTED 金额已从余额公式中扣减（getBalance 减去 ΣREQUESTED），
+  // 结算单挂载延后到审核通过，避免「挂载 + 扣减」双倍计算。
   request(electricianId: number, dto: CreateWithdrawalDto) {
     return this.withLock(electricianId, () =>
       this.prisma.$transaction(async (tx) => {
@@ -66,14 +68,6 @@ export class WithdrawalsService {
         }
         const withdrawal = await tx.withdrawal.create({
           data: { electricianId, amount },
-        });
-        await tx.settlement.updateMany({
-          where: {
-            order: { electricianId },
-            status: 'PAID',
-            withdrawalId: null,
-          },
-          data: { withdrawalId: withdrawal.id },
         });
         await this.notifications.create(
           {
@@ -89,7 +83,7 @@ export class WithdrawalsService {
     );
   }
 
-  // 审核通过：打款（当前为线下打款，仅记账）
+  // 审核通过：打款（当前为线下打款，仅记账）+ 挂载结算单（审计与防重复入池）
   async approve(id: number, adminId: number) {
     return this.prisma.$transaction(async (tx) => {
       const withdrawal = await tx.withdrawal.findUnique({ where: { id } });
@@ -105,6 +99,15 @@ export class WithdrawalsService {
           processedAt: new Date(),
         },
       });
+      // 打款完成：当前未挂载的已支付结算单归入该提现单，退出可提现池
+      await tx.settlement.updateMany({
+        where: {
+          order: { electricianId: withdrawal.electricianId },
+          status: 'PAID',
+          withdrawalId: null,
+        },
+        data: { withdrawalId: id },
+      });
       await this.notifications.create(
         {
           userId: withdrawal.electricianId,
@@ -118,7 +121,7 @@ export class WithdrawalsService {
     });
   }
 
-  // 审核驳回：回滚结算单挂载，金额退回可提现余额
+  // 审核驳回：REQUESTED 扣减随状态消失自动释放，金额退回可提现余额
   async reject(id: number, adminId: number, dto: ProcessWithdrawalDto) {
     return this.prisma.$transaction(async (tx) => {
       const withdrawal = await tx.withdrawal.findUnique({ where: { id } });
@@ -134,10 +137,6 @@ export class WithdrawalsService {
           processedBy: adminId,
           processedAt: new Date(),
         },
-      });
-      await tx.settlement.updateMany({
-        where: { withdrawalId: id },
-        data: { withdrawalId: null },
       });
       await this.notifications.create(
         {

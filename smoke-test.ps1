@@ -1,4 +1,4 @@
-﻿# 全链路 smoke test：注册→审核→发布→匹配→接单→状态流转→结算
+﻿# 全链路 smoke test：注册→审核→发布→匹配→接单→状态流转→结算（阶段二：支付/提现/评价/通知）
 $ErrorActionPreference = 'Stop'
 $base = 'http://localhost:3000/api/v1'
 $pass = 0; $fail = 0
@@ -22,6 +22,11 @@ function PutJson($path, $body, $token) {
     $json = $body | ConvertTo-Json -Compress
     $bytes = [System.Text.Encoding]::UTF8.GetBytes($json)
     return Invoke-RestMethod -Uri "$base$path" -Method Put -ContentType 'application/json; charset=utf-8' -Headers $headers -Body $bytes -TimeoutSec 15
+}
+function DeleteJson($path, $token) {
+    $headers = @{}
+    if ($token) { $headers['Authorization'] = "Bearer $token" }
+    return Invoke-RestMethod -Uri "$base$path" -Method Delete -Headers $headers -TimeoutSec 15
 }
 function UploadFile($token) {
     # PS 5.1 无 Invoke-RestMethod -Form，用 HttpClient 构造 multipart；1x1 PNG 用 base64 内联，无需临时文件
@@ -180,6 +185,131 @@ try {
     if ($_.Exception.Response) { $geoStatus = [int]$_.Exception.Response.StatusCode }
     Check '未配置Key时优雅降级 503' ($geoStatus -eq 503)
 }
+
+Write-Output '=== 11. 支付结算 ==='
+$settleC = GetJson '/settlements/mine' $customer.accessToken
+$bill1 = $settleC | Where-Object { $_.orderId -eq $order.id } | Select-Object -First 1
+Check '完成工单生成待支付账单(500元)' ($bill1 -ne $null -and $bill1.status -eq 'PENDING' -and $bill1.amount -eq 500)
+
+# 0 元面议单：无支付环节，创建即已结算
+$d0 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='面议零元单'; description='无预算面议'; address='深圳市南山区'; lat=22.547; lng=114.085 } $customer.accessToken
+$o0 = PostJson "/orders/$($d0.id)/accept" @{} $electrician.accessToken
+PostJson "/orders/$($o0.id)/status" @{ status='ON_SITE' } $electrician.accessToken | Out-Null
+PostJson "/orders/$($o0.id)/status" @{ status='REPAIRING' } $electrician.accessToken | Out-Null
+PostJson "/orders/$($o0.id)/status" @{ status='AWAITING_ACCEPTANCE' } $electrician.accessToken | Out-Null
+PostJson "/orders/$($o0.id)/status" @{ status='COMPLETED' } $customer.accessToken | Out-Null
+$settleC0 = GetJson '/settlements/mine' $customer.accessToken
+$bill0 = $settleC0 | Where-Object { $_.orderId -eq $o0.id } | Select-Object -First 1
+Check '0元面议单创建即已结算(PAID/无支付方式)' ($bill0 -ne $null -and $bill0.status -eq 'PAID' -and $bill0.paymentMethod -eq $null)
+
+$paid = PostJson "/settlements/$($bill1.id)/pay" @{} $customer.accessToken
+Check '模拟支付成功(PAID/MOCK)' ($paid.status -eq 'PAID' -and $paid.paymentMethod -eq 'MOCK')
+Check '支付记录含支付时间' ($paid.paidAt -ne $null)
+
+ExpectHttp '重复支付被拒绝 400' 400 { PostJson "/settlements/$($bill1.id)/pay" @{} $customer.accessToken }
+ExpectHttp '非账单方(电工)支付被拒绝 403' 403 { PostJson "/settlements/$($bill1.id)/pay" @{} $electrician.accessToken }
+
+$settleE = GetJson '/settlements/mine' $electrician.accessToken
+$billE = $settleE | Where-Object { $_.orderId -eq $order.id } | Select-Object -First 1
+Check '电工账单看到已支付所得(450元)' ($billE -ne $null -and $billE.status -eq 'PAID' -and $billE.electricianAmount -eq 450)
+
+Write-Output '=== 12. 提现 ==='
+$wallet = GetJson '/withdrawals/mine' $electrician.accessToken
+Check '电工可提现余额 450 元' ($wallet.balance -eq 450)
+
+ExpectHttp '超额提现被拒绝 400' 400 { PostJson '/withdrawals/mine' @{ amount=451 } $electrician.accessToken }
+
+$w1 = PostJson '/withdrawals/mine' @{} $electrician.accessToken
+Check '全额提现申请成功(450/REQUESTED)' ($w1.amount -eq 450 -and $w1.status -eq 'REQUESTED')
+
+$wallet2 = GetJson '/withdrawals/mine' $electrician.accessToken
+Check '提现受理后余额归零' ($wallet2.balance -eq 0)
+
+ExpectHttp '余额为零再提现被拒绝 400' 400 { PostJson '/withdrawals/mine' @{ amount=1 } $electrician.accessToken }
+
+$adminWd = GetJson '/admin/withdrawals?status=REQUESTED' $admin.accessToken
+Check '管理端待审核提现列表含新单' (($adminWd | Where-Object { $_.id -eq $w1.id }) -ne $null)
+
+$wApproved = PostJson "/admin/withdrawals/$($w1.id)/approve" @{} $admin.accessToken
+Check '管理员审批通过(PAID)' ($wApproved.status -eq 'PAID')
+
+# 再造一单走驳回流程：验证余额回滚恢复
+$d4 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='提现驳回测试单'; description='驳回流程验证'; address='深圳市南山区'; lat=22.547; lng=114.085; budget=500 } $customer.accessToken
+$o4 = PostJson "/orders/$($d4.id)/accept" @{} $electrician.accessToken
+PostJson "/orders/$($o4.id)/status" @{ status='ON_SITE' } $electrician.accessToken | Out-Null
+PostJson "/orders/$($o4.id)/status" @{ status='REPAIRING' } $electrician.accessToken | Out-Null
+PostJson "/orders/$($o4.id)/status" @{ status='AWAITING_ACCEPTANCE' } $electrician.accessToken | Out-Null
+PostJson "/orders/$($o4.id)/status" @{ status='COMPLETED' } $customer.accessToken | Out-Null
+$settleC4 = GetJson '/settlements/mine' $customer.accessToken
+$bill4 = $settleC4 | Where-Object { $_.orderId -eq $o4.id } | Select-Object -First 1
+PostJson "/settlements/$($bill4.id)/pay" @{} $customer.accessToken | Out-Null
+
+$wallet3 = GetJson '/withdrawals/mine' $electrician.accessToken
+Check '新单支付后余额恢复 450 元' ($wallet3.balance -eq 450)
+
+$w2 = PostJson '/withdrawals/mine' @{ amount=450 } $electrician.accessToken
+$wRejected = PostJson "/admin/withdrawals/$($w2.id)/reject" @{ note='收款信息不完整' } $admin.accessToken
+Check '管理员驳回(REJECTED+备注)' ($wRejected.status -eq 'REJECTED' -and $wRejected.note -eq '收款信息不完整')
+
+$wallet4 = GetJson '/withdrawals/mine' $electrician.accessToken
+Check '驳回后余额回滚恢复 450 元' ($wallet4.balance -eq 450)
+
+Write-Output '=== 13. 评价与信用分 ==='
+$d5 = PostJson '/demands' @{ deviceType='CHARGING_PILE'; title='信用分验证需求'; description='仅用于匹配验证'; address='深圳市南山区'; lat=22.547; lng=114.085 } $customer.accessToken
+$match5 = GetJson "/demands/$($d5.id)/match" $customer.accessToken
+$cand5 = $match5.candidates | Where-Object { $_.electricianId -eq $electrician.user.id } | Select-Object -First 1
+Check '初始信用分为 100' ($cand5 -ne $null -and $cand5.creditScore -eq 100)
+
+$r1 = PostJson "/orders/$($order.id)/reviews" @{ score=4; comment='技术过硬，响应快' } $customer.accessToken
+Check '顾客评价电工成功(4星)' ($r1.score -eq 4)
+
+ExpectHttp '重复评价被拒绝 400' 400 { PostJson "/orders/$($order.id)/reviews" @{ score=5 } $customer.accessToken }
+
+$match5b = GetJson "/demands/$($d5.id)/match" $customer.accessToken
+$cand5b = $match5b.candidates | Where-Object { $_.electricianId -eq $electrician.user.id } | Select-Object -First 1
+Check '信用分重算为 80(4星×20)' ($cand5b -ne $null -and $cand5b.creditScore -eq 80)
+
+$r2 = PostJson "/orders/$($order.id)/reviews" @{ score=5 } $electrician.accessToken
+Check '电工反向评价需求方成功' ($r2.score -eq 5)
+
+$reviews1 = GetJson "/orders/$($order.id)/reviews" $customer.accessToken
+Check '工单评价列表共 2 条' ($reviews1.Count -eq 2)
+
+ExpectHttp '未完成工单评价被拒绝 400' 400 { PostJson "/orders/$($o2.id)/reviews" @{ score=5 } $customer.accessToken }
+
+$phoneO = '136' + (Get-Random -Minimum 10000000 -Maximum 99999999)
+$other = PostJson '/auth/register' @{ phone=$phoneO; password='Passw0rd123'; name='测试无关用户'; role='CUSTOMER' } $null
+ExpectHttp '工单双方之外用户评价被拒绝 403' 403 { PostJson "/orders/$($order.id)/reviews" @{ score=1 } $other.accessToken }
+
+$adminReviews = GetJson '/admin/reviews' $admin.accessToken
+Check '管理端评价列表含新评价' (($adminReviews | Where-Object { $_.id -eq $r1.id }) -ne $null)
+
+# 恶意差评申诉：管理员删除评价后信用分自动重算
+DeleteJson "/admin/reviews/$($r1.id)" $admin.accessToken | Out-Null
+$match5c = GetJson "/demands/$($d5.id)/match" $customer.accessToken
+$cand5c = $match5c.candidates | Where-Object { $_.electricianId -eq $electrician.user.id } | Select-Object -First 1
+Check '管理员删除评价后信用分回 100' ($cand5c -ne $null -and $cand5c.creditScore -eq 100)
+
+$reviews2 = GetJson "/orders/$($order.id)/reviews" $customer.accessToken
+Check '删除后工单评价剩 1 条' ($reviews2.Count -eq 1)
+
+Write-Output '=== 14. 站内通知 ==='
+$notiC = GetJson '/notifications' $customer.accessToken
+Check '需求方收到接单/流转/完成/评价通知' ($notiC.unread -ge 4)
+
+$notiE = GetJson '/notifications' $electrician.accessToken
+Check '电工收到审核/到账/提现/评价通知' ($notiE.unread -ge 4)
+
+$firstUnread = $notiC.list | Where-Object { $_.readAt -eq $null } | Select-Object -First 1
+$readOne = PostJson "/notifications/$($firstUnread.id)/read" @{} $customer.accessToken
+Check '单条通知标记已读' ($readOne.readAt -ne $null)
+
+PostJson '/notifications/read-all' @{} $customer.accessToken | Out-Null
+$notiC2 = GetJson '/notifications' $customer.accessToken
+Check '全部已读后未读数为 0' ($notiC2.unread -eq 0)
+
+$stats2 = GetJson '/admin/stats' $admin.accessToken
+Check '看板含提现统计(已打款≥450)' ($stats2.withdrawals.paidTotal -ge 450)
 
 Write-Output ''
 Write-Output "===== 结果: PASS=$pass FAIL=$fail ====="
