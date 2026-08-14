@@ -44,6 +44,12 @@ export class AdminController {
     return this.adminService.offlineDemand(id);
   }
 
+  // 催单转池：手动把派单中需求转入抢单池（阶段三）
+  @Post('demands/:id/force-pool')
+  forcePool(@Param('id', ParseIntPipe) id: number) {
+    return this.adminService.forcePool(id);
+  }
+
   @Get('orders')
   listOrders() {
     return this.adminService.listOrders();

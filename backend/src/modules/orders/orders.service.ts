@@ -63,19 +63,41 @@ export class OrdersService {
       throw new ForbiddenException('资质类型与需求设备不匹配');
     }
 
+    // 派单阶段（阶段三）：仅被派单电工可接；进抢单池后人人可接
+    if (demand.poolStatus === 'DISPATCHING') {
+      const pending = await this.prisma.dispatch.findFirst({
+        where: { demandId, electricianId, status: 'PENDING' },
+      });
+      if (!pending) {
+        throw new BadRequestException('需求派单中，仅被派单电工可接');
+      }
+    }
+
     const existing = await this.prisma.order.findFirst({
       where: { demandId, status: { not: 'CANCELLED' } },
     });
     if (existing) throw new BadRequestException('该需求已被接单');
 
-    // 事务：创建工单 + 需求状态置为已接单 + 通知需求方
+    // 事务：创建工单 + 需求置为已接单（条件更新防并发）+ 派单状态机 + 通知需求方
     return this.prisma.$transaction(async (tx) => {
+      const flipped = await tx.demand.updateMany({
+        where: { id: demandId, status: 'OPEN' },
+        data: { status: 'ACCEPTED' },
+      });
+      if (flipped.count === 0) {
+        throw new BadRequestException('该需求已被接单');
+      }
       const order = await tx.order.create({
         data: { demandId, electricianId },
       });
-      await tx.demand.update({
-        where: { id: demandId },
-        data: { status: 'ACCEPTED' },
+      // 本人派单置 ACCEPTED，同需求其余待响应派单失效
+      await tx.dispatch.updateMany({
+        where: { demandId, electricianId, status: 'PENDING' },
+        data: { status: 'ACCEPTED', respondedAt: new Date() },
+      });
+      await tx.dispatch.updateMany({
+        where: { demandId, status: 'PENDING' },
+        data: { status: 'EXPIRED', respondedAt: new Date() },
       });
       await this.notifications.create(
         {

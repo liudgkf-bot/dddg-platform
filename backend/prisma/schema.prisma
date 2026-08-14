@@ -27,6 +27,7 @@ model User {
   reviewsReceived    Review[] @relation("ReviewReceiver")
   withdrawals        Withdrawal[]
   notifications      Notification[]
+  dispatches         Dispatch[]
 }
 
 // 电工资质档案
@@ -62,10 +63,31 @@ model Demand {
   budget      Float? // 预算（元）
   deadline    DateTime? // 时效要求
   status      String    @default("OPEN") // OPEN | ACCEPTED | COMPLETED | CANCELLED
+  // 派单状态（阶段三）：DISPATCHING 派单中（仅被派单电工可接）| IN_POOL 已进抢单池（人人可接）
+  // 默认 IN_POOL：存量 OPEN 需求与无候选需求立即可抢，新需求由应用层显式置 DISPATCHING
+  poolStatus  String    @default("IN_POOL")
+  openPoolAt  DateTime? // 进入抢单池时间
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
 
-  orders Order[]
+  orders     Order[]
+  dispatches Dispatch[]
+}
+
+// 派单记录（阶段三）：需求发布时向 Top-N 电工派单，超时未响应转抢单池
+model Dispatch {
+  id            Int       @id @default(autoincrement())
+  demandId      Int
+  demand        Demand    @relation(fields: [demandId], references: [id])
+  electricianId Int
+  electrician   User      @relation(fields: [electricianId], references: [id])
+  // 状态机：PENDING 待响应 → ACCEPTED 已接单 / REJECTED 已拒绝 / EXPIRED 超时失效
+  status        String    @default("PENDING")
+  dispatchedAt  DateTime  @default(now())
+  respondedAt   DateTime? // 响应（接单/拒绝/失效）时间
+  createdAt     DateTime  @default(now())
+
+  @@unique([demandId, electricianId]) // 同一需求同一电工只派一次
 }
 
 // 工单（需求-电工 撮合结果）
