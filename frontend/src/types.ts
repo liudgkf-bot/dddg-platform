@@ -149,3 +149,23 @@ export interface Review {
   reviewee?: { id: number; name: string; phone?: string }
   order?: { id: number; demand?: { title: string } }
 }
+
+// 阶段四：管理端列表分页响应统一结构
+export interface Paged<T> {
+  list: T[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+// 阶段四：管理操作审计日志
+export interface AuditLog {
+  id: number
+  adminId: number
+  action: string
+  targetType: string
+  targetId: number | null
+  detail: string | null
+  createdAt: string
+  admin?: { id: number; name: string }
+}

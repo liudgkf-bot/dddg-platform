@@ -2,7 +2,7 @@
   <div class="page">
     <van-nav-bar title="提现监管" fixed placeholder />
 
-    <van-tabs v-model:active="activeTab" @change="load">
+    <van-tabs v-model:active="activeTab" @change="() => load()">
       <van-tab title="待审核" name="REQUESTED" />
       <van-tab title="已打款" name="PAID" />
       <van-tab title="已驳回" name="REJECTED" />
@@ -54,6 +54,11 @@
       />
     </van-dialog>
 
+    <div class="load-more" v-if="hasMore">
+      <van-button size="small" plain round :loading="loading" @click="loadMore">
+        加载更多
+      </van-button>
+    </div>
     <div style="text-align: center; margin-top: 12px" v-if="loading">
       <van-loading size="20">加载中...</van-loading>
     </div>
@@ -64,15 +69,18 @@
 import { onMounted, ref } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { adminApi } from '../../api'
+import { usePagedList } from '../../composables/usePagedList'
 import type { Withdrawal } from '../../types'
 
 const activeTab = ref('REQUESTED')
-const list = ref<Withdrawal[]>([])
-const loading = ref(false)
 const actingId = ref<number | null>(null)
 const showReject = ref(false)
 const rejectId = ref<number | null>(null)
 const rejectNote = ref('')
+
+const { list, loading, hasMore, load, loadMore } = usePagedList<Withdrawal>((page, pageSize) =>
+  adminApi.listWithdrawals(activeTab.value || undefined, { page, pageSize }),
+)
 
 function statusLabel(s: string) {
   return { REQUESTED: '待审核', PAID: '已打款', REJECTED: '已驳回' }[s] || s
@@ -81,19 +89,12 @@ function statusTag(s: string): any {
   return { PAID: 'success', REJECTED: 'danger', REQUESTED: 'warning' }[s] || 'default'
 }
 function maskPhone(p?: string) {
-  return p ? p.slice(0, 3) + '****' + p.slice(7) : ''
+  if (!p) return ''
+  if (p.includes('*')) return p // 阶段四：后端已脱敏，幂等避免双重脱敏
+  return p.slice(0, 3) + '****' + p.slice(7)
 }
 function formatTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', { hour12: false })
-}
-
-async function load() {
-  loading.value = true
-  try {
-    list.value = await adminApi.listWithdrawals(activeTab.value || undefined)
-  } finally {
-    loading.value = false
-  }
 }
 
 async function doApprove(w: Withdrawal) {
@@ -134,12 +135,16 @@ async function submitReject() {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <style scoped>
 .withdraw-card {
   margin-bottom: 12px;
+}
+.load-more {
+  text-align: center;
+  margin-top: 12px;
 }
 .withdraw-btns {
   display: flex;

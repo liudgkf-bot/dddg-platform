@@ -32,6 +32,7 @@ const router = createRouter({
         { path: 'orders', component: () => import('../views/admin/AdminOrders.vue') },
         { path: 'withdrawals', component: () => import('../views/admin/AdminWithdrawals.vue') },
         { path: 'reviews', component: () => import('../views/admin/AdminReviews.vue') },
+        { path: 'logs', component: () => import('../views/admin/AdminAuditLogs.vue') },
         { path: 'dashboard', component: () => import('../views/admin/AdminDashboard.vue') },
       ],
     },

@@ -157,7 +157,9 @@ function certLabel(t: string) {
   return { TRANSFORMER: '变压器资质', CHARGING_PILE: '充电桩资质', BOTH: '双资质' }[t] || t
 }
 function maskPhone(p?: string) {
-  return p ? p.slice(0, 3) + '****' + p.slice(7) : ''
+  if (!p) return ''
+  if (p.includes('*')) return p // 阶段四：后端已按角色脱敏，幂等避免双重脱敏
+  return p.slice(0, 3) + '****' + p.slice(7)
 }
 function formatTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', { hour12: false })

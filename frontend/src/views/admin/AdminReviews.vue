@@ -32,6 +32,11 @@
       </div>
     </van-cell-group>
 
+    <div class="load-more" v-if="hasMore">
+      <van-button size="small" plain round :loading="loading" @click="loadMore">
+        加载更多
+      </van-button>
+    </div>
     <div style="text-align: center; margin-top: 12px" v-if="loading">
       <van-loading size="20">加载中...</van-loading>
     </div>
@@ -42,23 +47,17 @@
 import { onMounted, ref } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { adminApi } from '../../api'
+import { usePagedList } from '../../composables/usePagedList'
 import type { Review } from '../../types'
 
-const list = ref<Review[]>([])
-const loading = ref(false)
 const actingId = ref<number | null>(null)
+
+const { list, loading, hasMore, load, loadMore } = usePagedList<Review>((page, pageSize) =>
+  adminApi.listReviews({ page, pageSize }),
+)
 
 function formatTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', { hour12: false })
-}
-
-async function load() {
-  loading.value = true
-  try {
-    list.value = await adminApi.listReviews()
-  } finally {
-    loading.value = false
-  }
 }
 
 async function doDelete(r: Review) {
@@ -82,12 +81,16 @@ async function doDelete(r: Review) {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <style scoped>
 .review-card {
   margin-bottom: 12px;
+}
+.load-more {
+  text-align: center;
+  margin-top: 12px;
 }
 .review-btns {
   display: flex;

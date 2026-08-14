@@ -32,6 +32,11 @@
       </div>
     </van-cell-group>
 
+    <div class="load-more" v-if="hasMore">
+      <van-button size="small" plain round :loading="loading" @click="loadMore">
+        加载更多
+      </van-button>
+    </div>
     <div style="text-align: center; margin-top: 12px" v-if="loading">
       <van-loading size="20">加载中...</van-loading>
     </div>
@@ -42,25 +47,21 @@
 import { onMounted, ref } from 'vue'
 import { showConfirmDialog, showImagePreview, showToast } from 'vant'
 import { adminApi } from '../../api'
+import { usePagedList } from '../../composables/usePagedList'
 
-const list = ref<any[]>([])
-const loading = ref(false)
 const actingId = ref<number | null>(null)
+
+const { list, loading, hasMore, load, loadMore } = usePagedList<any>((page, pageSize) =>
+  adminApi.pending({ page, pageSize }),
+)
 
 function certLabel(t: string) {
   return { TRANSFORMER: '变压器资质', CHARGING_PILE: '充电桩资质', BOTH: '双资质' }[t] || t
 }
 function maskPhone(p?: string) {
-  return p ? p.slice(0, 3) + '****' + p.slice(7) : ''
-}
-
-async function load() {
-  loading.value = true
-  try {
-    list.value = await adminApi.pending()
-  } finally {
-    loading.value = false
-  }
+  if (!p) return ''
+  if (p.includes('*')) return p // 阶段四：后端已脱敏，幂等避免双重脱敏
+  return p.slice(0, 3) + '****' + p.slice(7)
 }
 
 async function doApprove(p: any) {
@@ -99,7 +100,7 @@ async function doReject(p: any) {
   }
 }
 
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <style scoped>
@@ -122,5 +123,9 @@ onMounted(load)
 .audit-btns {
   display: flex;
   gap: 8px;
+}
+.load-more {
+  text-align: center;
+  margin-top: 12px;
 }
 </style>

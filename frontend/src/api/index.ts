@@ -1,7 +1,9 @@
 import http from './http'
 import type {
   AppNotification,
+  AuditLog,
   Dispatch,
+  Paged,
   Review,
   Settlement,
   StatsMine,
@@ -59,27 +61,52 @@ export const lbsApi = {
 }
 
 export const adminApi = {
-  pending: (): Promise<any[]> => http.get('/admin/electricians/pending'),
+  // 阶段四：管理端列表统一分页（page/pageSize，响应 { list, total, page, pageSize }）
+  pending: (params?: { page?: number; pageSize?: number }): Promise<Paged<any>> =>
+    http.get('/admin/electricians/pending', { params }),
   approve: (id: number): Promise<any> =>
     http.post(`/admin/electricians/${id}/approve`),
   reject: (id: number): Promise<any> =>
     http.post(`/admin/electricians/${id}/reject`),
-  listDemands: (status?: string): Promise<any[]> =>
-    http.get('/admin/demands', { params: status ? { status } : {} }),
+  listDemands: (
+    status?: string,
+    params?: { page?: number; pageSize?: number },
+  ): Promise<Paged<any>> =>
+    http.get('/admin/demands', {
+      params: { ...(status ? { status } : {}), ...params },
+    }),
   offline: (id: number): Promise<any> =>
     http.post(`/admin/demands/${id}/offline`),
-  listOrders: (): Promise<any[]> => http.get('/admin/orders'),
+  // 阶段四：恢复上架（OFFLINE → OPEN + 直接进抢单池）
+  restore: (id: number): Promise<any> =>
+    http.post(`/admin/demands/${id}/restore`),
+  forcePool: (id: number): Promise<any> =>
+    http.post(`/admin/demands/${id}/force-pool`),
+  listOrders: (params?: { page?: number; pageSize?: number }): Promise<Paged<any>> =>
+    http.get('/admin/orders', { params }),
   stats: (): Promise<any> => http.get('/admin/stats'),
-  listWithdrawals: (status?: string): Promise<Withdrawal[]> =>
-    http.get('/admin/withdrawals', { params: status ? { status } : {} }),
+  listWithdrawals: (
+    status?: string,
+    params?: { page?: number; pageSize?: number },
+  ): Promise<Paged<Withdrawal>> =>
+    http.get('/admin/withdrawals', {
+      params: { ...(status ? { status } : {}), ...params },
+    }),
   approveWithdrawal: (id: number): Promise<any> =>
     http.post(`/admin/withdrawals/${id}/approve`),
   rejectWithdrawal: (id: number, note?: string): Promise<any> =>
     http.post(`/admin/withdrawals/${id}/reject`, note ? { note } : {}),
-  listReviews: (): Promise<Review[]> => http.get('/admin/reviews'),
+  listReviews: (params?: { page?: number; pageSize?: number }): Promise<Paged<Review>> =>
+    http.get('/admin/reviews', { params }),
   deleteReview: (id: number): Promise<any> => http.delete(`/admin/reviews/${id}`),
-  forcePool: (id: number): Promise<any> =>
-    http.post(`/admin/demands/${id}/force-pool`),
+  // 阶段四：操作审计日志 + 孤儿上传文件清理
+  auditLogs: (params: {
+    page?: number
+    pageSize?: number
+    action?: string
+    adminId?: number
+  }): Promise<Paged<AuditLog>> => http.get('/admin/audit-logs', { params }),
+  cleanupUploads: (): Promise<any> => http.post('/admin/uploads/cleanup'),
 }
 
 // 阶段二：支付结算

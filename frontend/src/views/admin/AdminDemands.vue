@@ -2,7 +2,7 @@
   <div class="page">
     <van-nav-bar title="需求监管" fixed placeholder />
 
-    <van-tabs v-model:active="activeTab" @change="load">
+    <van-tabs v-model:active="activeTab" @change="() => load()">
       <van-tab title="全部" name="" />
       <van-tab title="待接单" name="OPEN" />
       <van-tab title="已接单" name="ACCEPTED" />
@@ -27,8 +27,18 @@
           下架
         </van-button>
       </div>
+      <div v-if="d.status === 'OFFLINE'" class="demand-actions">
+        <van-button size="small" type="primary" round :loading="actingId === d.id" @click="doRestore(d)">
+          恢复上架
+        </van-button>
+      </div>
     </van-cell-group>
 
+    <div class="load-more" v-if="hasMore">
+      <van-button size="small" plain round :loading="loading" @click="loadMore">
+        加载更多
+      </van-button>
+    </div>
     <div style="text-align: center; margin-top: 12px" v-if="loading">
       <van-loading size="20">加载中...</van-loading>
     </div>
@@ -39,11 +49,14 @@
 import { onMounted, ref } from 'vue'
 import { showConfirmDialog, showToast } from 'vant'
 import { adminApi } from '../../api'
+import { usePagedList } from '../../composables/usePagedList'
 
 const activeTab = ref('')
-const list = ref<any[]>([])
-const loading = ref(false)
 const actingId = ref<number | null>(null)
+
+const { list, loading, hasMore, load, loadMore } = usePagedList<any>((page, pageSize) =>
+  adminApi.listDemands(activeTab.value || undefined, { page, pageSize }),
+)
 
 const STATUS_LABELS: Record<string, string> = {
   OPEN: '待接单',
@@ -65,15 +78,6 @@ function formatTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', { hour12: false })
 }
 
-async function load() {
-  loading.value = true
-  try {
-    list.value = await adminApi.listDemands(activeTab.value || undefined)
-  } finally {
-    loading.value = false
-  }
-}
-
 async function doOffline(d: any) {
   try {
     await showConfirmDialog({ title: '下架需求', message: `确认下架「${d.title}」？下架后大厅不再展示。` })
@@ -92,7 +96,29 @@ async function doOffline(d: any) {
   }
 }
 
-onMounted(load)
+// 阶段四：恢复上架（直接进抢单池，不重复派单）
+async function doRestore(d: any) {
+  try {
+    await showConfirmDialog({
+      title: '恢复上架',
+      message: `确认恢复「${d.title}」上架？将直接进入抢单池。`,
+    })
+  } catch {
+    return
+  }
+  actingId.value = d.id
+  try {
+    await adminApi.restore(d.id)
+    showToast('已恢复上架')
+    load()
+  } catch (e: any) {
+    showToast(e.response?.data?.message || '操作失败')
+  } finally {
+    actingId.value = null
+  }
+}
+
+onMounted(() => load())
 </script>
 
 <style scoped>
@@ -102,5 +128,9 @@ onMounted(load)
 .demand-actions {
   padding: 8px 16px 12px;
   text-align: right;
+}
+.load-more {
+  text-align: center;
+  margin-top: 12px;
 }
 </style>

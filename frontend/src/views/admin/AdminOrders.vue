@@ -15,6 +15,11 @@
       </van-cell>
     </van-cell-group>
 
+    <div class="load-more" v-if="hasMore">
+      <van-button size="small" plain round :loading="loading" @click="loadMore">
+        加载更多
+      </van-button>
+    </div>
     <div style="text-align: center; margin-top: 12px" v-if="loading">
       <van-loading size="20">加载中...</van-loading>
     </div>
@@ -22,11 +27,13 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { adminApi } from '../../api'
+import { usePagedList } from '../../composables/usePagedList'
 
-const list = ref<any[]>([])
-const loading = ref(false)
+const { list, loading, hasMore, load, loadMore } = usePagedList<any>((page, pageSize) =>
+  adminApi.listOrders({ page, pageSize }),
+)
 
 const STATUS_LABELS: Record<string, string> = {
   ACCEPTED: '已接单',
@@ -52,20 +59,15 @@ function formatTime(s: string) {
   return new Date(s).toLocaleString('zh-CN', { hour12: false })
 }
 
-async function load() {
-  loading.value = true
-  try {
-    list.value = await adminApi.listOrders()
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(load)
+onMounted(() => load())
 </script>
 
 <style scoped>
 .order-group {
   margin-bottom: 12px;
+}
+.load-more {
+  text-align: center;
+  margin-top: 12px;
 }
 </style>
