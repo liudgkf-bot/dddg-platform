@@ -16,3 +16,9 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Office 临时锁文件（文档被 Word/WPS 打开时产生）
+~$*
+
+# Docker 数据备份导出目录
+backup/

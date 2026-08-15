@@ -1,0 +1,74 @@
+# 电工帮平台 Docker 编排：migrate（一次性）→ backend → nginx
+# 前置：复制 .env.example 为 .env 并设置 JWT_SECRET（未设置时 compose 直接报错）
+name: dddg
+
+services:
+  # 一次性服务：迁移建表 + 幂等 seed（每次 up 重跑，两者均幂等）
+  migrate:
+    build:
+      context: ./backend
+      target: build
+    image: dddg-backend-build
+    environment:
+      DATABASE_URL: file:/data/dev.db
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+    command: ["sh", "-c", "npx prisma migrate deploy && node prisma/seed.ts"]
+    volumes:
+      - dbdata:/data
+    restart: "no"
+
+  # 后端 API：仅容器内网（3000 不对外发布，唯一入口是 nginx）
+  backend:
+    build:
+      context: ./backend
+      target: runtime
+    image: dddg-backend
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: file:/data/dev.db
+      PORT: 3000
+      JWT_SECRET: ${JWT_SECRET:?必须在平台根 .env 设置 JWT_SECRET（强随机值）}
+      AMAP_KEY: ${AMAP_KEY:-}
+      DISPATCH_TOP_N: ${DISPATCH_TOP_N:-3}
+      DISPATCH_TIMEOUT_MINUTES: ${DISPATCH_TIMEOUT_MINUTES:-30}
+      DISPATCH_SCAN_SECONDS: ${DISPATCH_SCAN_SECONDS:-30}
+      MATCH_W_DISTANCE: ${MATCH_W_DISTANCE:-0.35}
+      MATCH_W_CREDIT: ${MATCH_W_CREDIT:-0.25}
+      MATCH_W_RESPONSE: ${MATCH_W_RESPONSE:-0.2}
+      MATCH_W_LOAD: ${MATCH_W_LOAD:-0.2}
+      THROTTLE_TTL_SECONDS: ${THROTTLE_TTL_SECONDS:-60}
+      THROTTLE_LIMIT: ${THROTTLE_LIMIT:-100}
+      AUTH_THROTTLE_TTL_MS: ${AUTH_THROTTLE_TTL_MS:-60000}
+      AUTH_THROTTLE_LIMIT: ${AUTH_THROTTLE_LIMIT:-10}
+    volumes:
+      - dbdata:/data
+      - uploads:/app/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # node:24-slim 无 curl/wget，用 node fetch 探健康检查
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    restart: unless-stopped
+
+  # 前端静态 + 反代（SPA fallback / /api → backend / /uploads 直出共享卷）
+  nginx:
+    build:
+      context: ./frontend
+    image: dddg-frontend
+    ports:
+      - "${WEB_PORT:-80}:80"
+    volumes:
+      - uploads:/data/uploads:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  dbdata:
+  uploads:
