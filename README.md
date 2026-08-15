@@ -23,22 +23,24 @@
 
 ```
 platform/
-├── backend/          # NestJS API（端口 3000，前缀 /api/v1）
+├── backend/          # NestJS API（端口 3000，前缀 /api/v1）+ Dockerfile（两阶段镜像）
 │   ├── prisma/       # schema + migrations + seed（管理员账号）
 │   └── src/modules/  # auth / users / demands / matching / orders / admin
 │                     # + settlements / withdrawals / reviews / notifications（阶段二）
 │                     # + matching v2 多因子 / dispatches 派单 / stats 看板（阶段三）
 │                     # + audit 审计 / health 健康检查 / throttler 限流（阶段四）
-├── frontend/         # Vue3 H5（端口 5173，代理 /api → 3000）
+├── frontend/         # Vue3 H5（端口 5173，代理 /api → 3000）+ Dockerfile / nginx.conf
 │   └── src/views/    # 登录 / 大厅 / 发布 / 详情 / 工单 / 个人中心
 │                     # + 消息 / 钱包 / 管理端(提现/评价)（阶段二）
 │                     # + 大厅派单区/抢单徽标 / 数据中心 Dashboard（阶段三）
+├── docker-compose.yml # 容器编排：migrate → backend → nginx + dbdata/uploads 命名卷
+├── .env.example       # compose 环境变量模板（cp 为 .env 后填 JWT_SECRET）
 ├── scripts/
 │   └── load-test.mjs   # 并发压测基准（阶段四：大厅/匹配/发布/看板，输出 RPS+p50/p95/p99）
 └── docs/
     ├── database-design.md   # 数据库设计（ER + 10 表 + 派单状态机 + 索引清单 + 信用分/余额公式）
     ├── api-design.md        # API 接口文档（v3.1）
-    ├── 部署指导书.md         # 生产部署指南（Nginx 拓扑 / systemd / 环境变量 / 备份回滚 / 限制与排查）
+    ├── 部署指导书.md         # 生产部署指南（systemd 裸机 / Docker §13 / 环境变量 / 备份回滚 / 限制与排查）
     └── 功能说明书/           # 阶段一~四全部功能说明书归档（12 份，索引入口 00-归档说明与索引.md）
 ```
 
@@ -73,6 +75,15 @@ npm run dev          # http://localhost:5173
 10. **管理员**（13800000000 / Admin@123456）登录自动进入管理后台 `/admin`：资质审核、需求监管（催单转池/下架/恢复上架）、订单监管、提现监管、评价监管（差评申诉删除）、操作审计日志、数据看板（GMV/匹配率/30 分钟响应达成率等平台指标）
 
 > 地址解析（高德地理编码）为可选项：在 `backend/.env` 配置 `AMAP_KEY`（高德开放平台「Web服务」类型 Key）后可用；未配置时自动降级为浏览器定位。
+
+### Docker 部署（推荐，生产形态）
+
+```powershell
+Copy-Item .env.example .env   # 编辑 .env：JWT_SECRET 必填（强随机值），可选 SEED_ADMIN_PASSWORD
+docker compose up -d --build
+```
+
+浏览器打开 `http://localhost`（端口由 `.env` 的 `WEB_PORT` 控制，默认 80）。容器拓扑：migrate（迁移+seed）→ backend（API，仅内网）→ nginx（前端静态 + 反代 + 上传直出），数据在 `dbdata`/`uploads` 命名卷。完整说明（前置条件/备份恢复/升级/搬服务器/排障）见 [docs/部署指导书.md §13](docs/部署指导书.md)。
 
 ## 环境变量（backend/.env，阶段三/四新增部分）
 
