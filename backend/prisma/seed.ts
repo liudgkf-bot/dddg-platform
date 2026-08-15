@@ -6,6 +6,7 @@ const prisma = new PrismaClient();
 
 async function main() {
   const adminPhone = '13800000000';
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@123456';
   const exists = await prisma.user.findUnique({
     where: { phone: adminPhone },
   });
@@ -13,12 +14,22 @@ async function main() {
     await prisma.user.create({
       data: {
         phone: adminPhone,
-        password: await bcrypt.hash('Admin@123456', 10),
+        password: await bcrypt.hash(adminPassword, 10),
         name: '平台管理员',
         role: 'ADMIN',
       },
     });
-    console.log('管理员已创建: 13800000000 / Admin@123456');
+    console.log(
+      '管理员已创建: 13800000000 / ' +
+        (process.env.SEED_ADMIN_PASSWORD ? '（SEED_ADMIN_PASSWORD 指定）' : 'Admin@123456'),
+    );
+  } else if (process.env.SEED_ADMIN_PASSWORD) {
+    // 显式设置 SEED_ADMIN_PASSWORD 时重置已存在管理员的密码（容器部署的改密入口）
+    await prisma.user.update({
+      where: { phone: adminPhone },
+      data: { password: await bcrypt.hash(adminPassword, 10) },
+    });
+    console.log('管理员已存在，已按 SEED_ADMIN_PASSWORD 重置密码');
   } else {
     console.log('管理员已存在，跳过');
   }
