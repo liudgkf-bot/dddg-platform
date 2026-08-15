@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+uploads
+test
+prisma/dev.db*
+*.log
+.env
+.env.*
