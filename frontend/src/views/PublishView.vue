@@ -76,6 +76,27 @@
             </van-button>
           </template>
         </van-field>
+        <!-- 手动坐标兜底：浏览器定位不可用（非 HTTPS/无定位源）且未配置 AMAP_KEY 时仍可发布 -->
+        <van-field
+          v-model="latText"
+          name="lat"
+          label="纬度"
+          type="number"
+          placeholder="如 31.2304"
+        />
+        <van-field
+          v-model="lngText"
+          name="lng"
+          label="经度"
+          type="number"
+          placeholder="如 121.4737"
+        >
+          <template #button>
+            <van-button size="small" plain type="primary" @click="applyManual">
+              应用坐标
+            </van-button>
+          </template>
+        </van-field>
       </van-cell-group>
 
       <van-cell-group inset title="预算与时效（选填）">
@@ -126,8 +147,28 @@ const fileList = ref<UploaderFileListItem[]>([])
 const locationText = computed(() =>
   form.lat != null && form.lng != null
     ? `已定位 (${form.lat.toFixed(4)}, ${form.lng.toFixed(4)})`
-    : '未定位（建议先定位或地址解析）',
+    : '未定位（可获取定位 / 地址解析 / 手动填写坐标）',
 )
+
+const latText = ref('')
+const lngText = ref('')
+
+// 手动坐标兜底：解析表单填写值，合法则写入 form.lat/lng，返回是否成功（不弹提示）
+function tryApplyManual(): boolean {
+  if (form.lat != null && form.lng != null) return true
+  if (!latText.value || !lngText.value) return false
+  const lat = Number(latText.value)
+  const lng = Number(lngText.value)
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return false
+  form.lat = lat
+  form.lng = lng
+  return true
+}
+
+function applyManual() {
+  if (tryApplyManual()) showToast('已应用坐标')
+  else showToast('请填写正确的纬度（-90~90）与经度（-180~180）')
+}
 
 function beforeRead(file: File | File[]) {
   const files = Array.isArray(file) ? file : [file]
@@ -169,6 +210,8 @@ function locate() {
     (pos) => {
       form.lat = pos.coords.latitude
       form.lng = pos.coords.longitude
+      latText.value = String(pos.coords.latitude)
+      lngText.value = String(pos.coords.longitude)
       locating.value = false
       showToast('定位成功')
     },
@@ -191,6 +234,8 @@ async function geocode() {
     const res = await lbsApi.geocode(form.address.trim())
     form.lat = res.lat
     form.lng = res.lng
+    latText.value = String(res.lat)
+    lngText.value = String(res.lng)
     showToast(`已解析：${res.formattedAddress || form.address}`)
   } catch (e: any) {
     showToast(e.response?.data?.message || '地址解析失败，请使用定位按钮')
@@ -200,8 +245,9 @@ async function geocode() {
 }
 
 async function onSubmit() {
-  if (form.lat == null || form.lng == null) {
-    showToast('请先获取定位或使用地址解析')
+  // 坐标缺失时先尝试应用手动填写的经纬度（自动定位/地址解析均不可用的兜底）
+  if ((form.lat == null || form.lng == null) && !tryApplyManual()) {
+    showToast('请先获取定位、地址解析或手动填写坐标')
     return
   }
   const photos = fileList.value
