@@ -1,7 +1,7 @@
 <template>
   <div class="login-page">
     <div class="brand">
-      <h1>电工帮</h1>
+      <h1>多多电工</h1>
       <p>变压器 / 充电桩维护撮合平台</p>
     </div>
 
