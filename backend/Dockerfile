@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # ===== build 阶段：完整依赖（prisma CLI 供 migrate/seed 使用，generate 产出客户端）=====
 FROM node:24-slim AS build
 WORKDIR /app

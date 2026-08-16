@@ -6,7 +6,8 @@ const prisma = new PrismaClient();
 
 async function main() {
   const adminPhone = '13800000000';
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin@123456';
+  // 用 || 而非 ??：Docker compose 会显式传入空字符串（.env 留空），空字符串同样应回退默认值
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin@123456';
   const exists = await prisma.user.findUnique({
     where: { phone: adminPhone },
   });
