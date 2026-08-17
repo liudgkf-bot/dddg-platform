@@ -9,6 +9,9 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.setGlobalPrefix('api/v1');
   app.enableCors(); // W1 放开跨域，生产环境收敛为白名单
+  // 信任第一跳反代（nginx）：req.ip 读取 X-Forwarded-For 真实客户端 IP，
+  // 否则所有请求源 IP 都是反代容器地址，限流桶全体共享、少量请求即误伤
+  app.set('trust proxy', 1);
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, transform: true }),
   );
