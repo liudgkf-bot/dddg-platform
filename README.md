@@ -74,7 +74,7 @@ npm run dev          # http://localhost:5173
 9. 全程**消息通知**（个人中心 → 消息通知）：接单提醒/状态流转/结算到账/提现结果/派单/转池
 10. **管理员**（13800000000 / Admin@123456）登录自动进入管理后台 `/admin`：资质审核、需求监管（催单转池/下架/恢复上架）、订单监管、提现监管、评价监管（差评申诉删除）、操作审计日志、数据看板（GMV/匹配率/30 分钟响应达成率等平台指标）
 
-> 地址解析（高德地理编码）为可选项：在 `backend/.env` 配置 `AMAP_KEY`（高德开放平台「Web服务」类型 Key）后可用；未配置时自动降级为浏览器定位。
+> 地址解析（高德地理编码）为可选项：配置 `AMAP_KEY`（高德开放平台「Web服务」类型 Key；裸机部署在 `backend/.env`，Docker 部署在根 `.env`）后可用；未配置时自动降级为浏览器定位/发布页手动坐标。
 
 ### Docker 部署（推荐，生产形态）
 
@@ -83,7 +83,7 @@ Copy-Item .env.example .env   # 编辑 .env：JWT_SECRET 必填（强随机值�
 docker compose up -d --build
 ```
 
-浏览器打开 `http://localhost`（端口由 `.env` 的 `WEB_PORT` 控制，默认 80）。容器拓扑：migrate（迁移+seed）→ backend（API，仅内网）→ nginx（前端静态 + 反代 + 上传直出），数据在 `dbdata`/`uploads` 命名卷。完整说明（前置条件/备份恢复/升级/搬服务器/排障）见 [docs/部署指导书.md §13](docs/部署指导书.md)。
+浏览器打开 `http://localhost`（端口由 `.env` 的 `WEB_PORT` 控制，默认 80）。容器拓扑：migrate（迁移+seed）→ backend（API，仅内网）→ nginx（前端静态 + 反代 + 上传直出），数据在 `dbdata`/`uploads` 命名卷。完整说明（前置条件/备份恢复/升级/搬服务器/排障）见 [docs/部署指导书.md §13](docs/部署指导书.md)。**部署到云服务器**（国内镜像加速/代码上传/HTTPS/备份/更新流程）见 [docs/云服务器部署指南.md](docs/云服务器部署指南.md)。
 
 ## 环境变量（backend/.env，阶段三/四新增部分）
 
