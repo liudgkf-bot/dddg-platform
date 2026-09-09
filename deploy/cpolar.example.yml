@@ -1,0 +1,11 @@
+# cpolar 内网穿透模板：复制为 cpolar.yml 并填入 authtoken（dashboard.cpolar.com 获取）
+# cpolar.yml 含凭据，已被 .gitignore 排除，勿提交真实 token。
+# 启动：docker run -d --name dddg-tunnel --restart unless-stopped --network dddg_default \
+#        -v <cpolar.yml 绝对路径>:/usr/local/etc/cpolar/cpolar.yml probezy/cpolar
+# 公网地址从容器日志读取（Tunnel established at ...）。
+authtoken: <你的-authtoken>
+tunnels:
+  dddg:
+    proto: http
+    addr: http://nginx:80
+    region: cn
